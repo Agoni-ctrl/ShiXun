@@ -8,49 +8,12 @@ const props = defineProps({
 </script>
 
 <template>
-  <article class="fraud-card scenic-card">
-    <div class="fraud-card__poster scenic-card__poster" :class="[`fraud-card__poster--${card.illustration}`, { 'fraud-card__poster--photo': card.image }]">
-      <div class="poster-badge">{{ card.tag }}</div>
+  <article class="knowledge-exhibit-card">
+    <div class="knowledge-exhibit-card__image">
+      <span>{{ card.tag }}</span>
+      <img v-if="card.image" :src="card.image" :alt="card.title" loading="lazy" />
 
-      <img v-if="card.image" :src="card.image" :alt="card.title" class="poster-image" />
-
-      <svg v-else-if="card.illustration === 'brush'" viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
-        <circle cx="50" cy="46" r="15" fill="#f2c66d" />
-        <path d="M18 104c20-26 44-38 72-36 26 1 48 11 68 30" fill="#9fc48d" />
-        <path d="M120 112c20-34 48-50 90-48v48" fill="#6f9f72" opacity="0.85" />
-        <rect x="92" y="78" width="34" height="22" rx="8" fill="#e8efe2" />
-      </svg>
-
-      <svg v-else-if="card.illustration === 'service'" viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
-        <path d="M16 98c24-24 52-38 78-38 31 0 55 14 74 38" fill="#a6c9a3" />
-        <path d="M130 112c12-34 34-56 70-66v66" fill="#739f71" />
-        <path d="M66 54h32l8 14H58z" fill="#d68b56" />
-        <rect x="68" y="68" width="28" height="18" rx="6" fill="#fff7ef" />
-      </svg>
-
-      <svg v-else-if="card.illustration === 'loan'" viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
-        <rect x="28" y="66" width="70" height="36" rx="12" fill="#d08f60" />
-        <rect x="114" y="60" width="80" height="42" rx="14" fill="#c97d4e" />
-        <path d="M10 112h220" stroke="#769e6a" stroke-width="10" stroke-linecap="round" />
-        <path d="M26 92c28-22 54-32 78-28 16 2 34 11 50 28" fill="#b1d2a6" />
-      </svg>
-
-      <svg v-else-if="card.illustration === 'game'" viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
-        <circle cx="60" cy="56" r="18" fill="#f0b95b" />
-        <circle cx="106" cy="56" r="18" fill="#f28f64" />
-        <circle cx="152" cy="56" r="18" fill="#8fc06d" />
-        <rect x="32" y="86" width="164" height="22" rx="11" fill="#9cc27e" />
-        <path d="M24 112h186" stroke="#6c9661" stroke-width="10" stroke-linecap="round" />
-      </svg>
-
-      <svg v-else-if="card.illustration === 'friend'" viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
-        <path d="M24 110c20-34 44-50 74-50 32 0 56 14 78 42" fill="#9dc49a" />
-        <path d="M146 112c12-22 30-36 54-42" stroke="#6c9564" stroke-width="10" stroke-linecap="round" />
-        <rect x="92" y="72" width="24" height="18" rx="6" fill="#d28f61" />
-        <rect x="118" y="78" width="18" height="14" rx="5" fill="#f2e6d8" />
-      </svg>
-
-      <svg v-else viewBox="0 0 240 140" class="poster-svg" aria-hidden="true">
+      <svg v-else viewBox="0 0 240 140" class="knowledge-exhibit-card__svg" aria-hidden="true">
         <path d="M18 108c28-30 60-42 96-38 34 4 60 18 86 38" fill="#a9cc95" />
         <rect x="84" y="70" width="64" height="26" rx="10" fill="#d58c58" />
         <rect x="96" y="82" width="14" height="14" rx="4" fill="#fff7ef" />
@@ -58,21 +21,112 @@ const props = defineProps({
       </svg>
     </div>
 
-    <div class="fraud-card__body scenic-card__body">
-      <div class="fraud-card__meta scenic-card__meta">
-        <span>{{ card.level }}</span>
-        <strong>{{ card.title }}</strong>
-      </div>
-
-      <div class="fraud-card__section scenic-card__section">
-        <h3>亮点介绍</h3>
-        <p>{{ card.caseText }}</p>
-      </div>
-
-      <div class="fraud-card__section fraud-card__section--tip scenic-card__section--tip">
-        <h3>游玩建议</h3>
-        <p>{{ card.tip }}</p>
-      </div>
+    <div class="knowledge-exhibit-card__body">
+      <p>{{ card.level }}</p>
+      <h3>{{ card.title }}</h3>
+      <span></span>
+      <strong>{{ card.caseText }}</strong>
+      <small>{{ card.tip }}</small>
     </div>
   </article>
 </template>
+<style scoped>
+.knowledge-exhibit-card {
+  overflow: hidden;
+  border: 1px solid rgba(220, 210, 191, 0.78);
+  border-radius: 8px;
+  background:
+    linear-gradient(45deg, rgba(95, 127, 75, 0.035) 25%, transparent 25%) 0 0 / 34px 34px,
+    rgba(255, 253, 249, 0.92);
+  box-shadow: 0 18px 38px rgba(77, 92, 58, 0.09);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.knowledge-exhibit-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 26px 52px rgba(77, 92, 58, 0.13);
+}
+
+.knowledge-exhibit-card__image {
+  position: relative;
+  height: 210px;
+  overflow: hidden;
+  background: rgba(241, 245, 231, 0.82);
+}
+
+.knowledge-exhibit-card__image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 30, 24, 0.02) 0%, rgba(20, 30, 24, 0.18) 100%);
+  pointer-events: none;
+}
+
+.knowledge-exhibit-card__image span {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 1;
+  min-height: 36px;
+  padding: 0.48rem 0.86rem;
+  border-radius: 5px;
+  background: var(--primary-deep);
+  color: #fffdf9;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 10px 20px rgba(32, 51, 40, 0.18);
+}
+
+.knowledge-exhibit-card__image img,
+.knowledge-exhibit-card__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.knowledge-exhibit-card__body {
+  display: grid;
+  gap: 0.55rem;
+  min-height: 190px;
+  padding: 1.55rem 1.6rem 1.7rem;
+}
+
+.knowledge-exhibit-card__body p {
+  color: var(--primary);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.knowledge-exhibit-card__body h3 {
+  color: var(--primary-deep);
+  font-family: 'STKaiti', 'KaiTi', 'Songti SC', serif;
+  font-size: clamp(1.45rem, 2.2vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+}
+
+.knowledge-exhibit-card__body > span {
+  width: 84px;
+  height: 1px;
+  background: rgba(95, 127, 75, 0.38);
+}
+
+.knowledge-exhibit-card__body strong {
+  color: var(--text-soft);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.8;
+}
+
+.knowledge-exhibit-card__body small {
+  margin-top: 0.2rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+</style>
