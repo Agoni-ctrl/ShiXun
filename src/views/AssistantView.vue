@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
+import { clearSession } from '../utils/auth'
 
 const router = useRouter()
 
@@ -299,7 +300,7 @@ const sendMessage = async () => {
 }
 
 const logout = () => {
-  localStorage.removeItem('rural-tour-user')
+  clearSession()
   router.push('/login')
 }
 
@@ -337,7 +338,7 @@ onBeforeUnmount(() => {
       <aside class="assistant-sidebar">
         <div class="assistant-brand-card">
           <span class="assistant-label">AI问答界面</span>
-          <h2>像聊天一样获取乡村旅游推荐</h2>
+          <h2>和 AI 聊聊，定制乡村旅行</h2>
           <p>输入出发地、天数、人数、预算或偏好的玩法，AI 会帮你整理更合适的出游建议。</p>
           <button type="button" class="primary-btn assistant-new-chat" @click="startNewChat">新建对话</button>
         </div>
