@@ -11,6 +11,7 @@ const navItems = [
   { label: '乡村推荐', icon: 'book', path: '/knowledge' },
   { label: '乡野社区', icon: 'community', path: '/community' },
   { label: 'AI问答界面', icon: 'chat', path: '/assistant' },
+  { label: '个人中心', icon: 'user', path: '/profile' },
 ]
 
 const goTo = (path) => {
