@@ -1,10 +1,11 @@
-﻿import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import AssistantView from '../views/AssistantView.vue'
 import CommunityView from '../views/CommunityView.vue'
 import HomeView from '../views/HomeView.vue'
 import KnowledgeView from '../views/KnowledgeView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminDashboardView from '../views/AdminDashboardView.vue'
+import ProfileView from '../views/ProfileView.vue'
 import { getDefaultRedirect, getSession } from '../utils/auth'
 
 const router = createRouter({
