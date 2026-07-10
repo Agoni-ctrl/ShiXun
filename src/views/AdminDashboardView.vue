@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { clearSession, getAccounts, getSession } from '../utils/auth'
+import { clearSession, createAccount, deleteAccount, getAccounts, getSession, updateAccount } from '../utils/auth'
 
 const router = useRouter()
 
@@ -9,11 +9,23 @@ const COMMUNITY_STORAGE_KEY = 'rural_tour_community_posts'
 const CHAT_HISTORY_KEY = 'rural_tour_chat_history'
 
 const adminSession = getSession() || {}
-const accounts = getAccounts()
+const accounts = ref(getAccounts())
 const communityPosts = JSON.parse(localStorage.getItem(COMMUNITY_STORAGE_KEY) || '[]')
 const chatHistory = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || '[]')
 
 const activeSection = ref('dashboard')
+const accountMode = ref('create')
+const accountFeedback = ref('')
+const accountError = ref('')
+const accountSearch = ref('')
+const accountRoleFilter = ref('all')
+const accountForm = reactive({
+  id: '',
+  account: '',
+  password: '',
+  displayName: '',
+  role: 'user',
+})
 
 const navItems = [
   { key: 'dashboard', label: '仪表盘' },
@@ -25,9 +37,18 @@ const navItems = [
 const adminName = computed(() => adminSession.displayName || adminSession.account || '平台管理员')
 const adminAccount = computed(() => adminSession.account || 'admin01')
 const allPosts = computed(() => [...communityPosts])
-const userAccounts = computed(() => accounts.filter((item) => item.role === 'user'))
-const adminAccounts = computed(() => accounts.filter((item) => item.role === 'admin'))
-const latestAccounts = computed(() => [...accounts].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)))
+const userAccounts = computed(() => accounts.value.filter((item) => item.role === 'user'))
+const adminAccounts = computed(() => accounts.value.filter((item) => item.role === 'admin'))
+const latestAccounts = computed(() => [...accounts.value].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)))
+const filteredAccounts = computed(() => {
+  const keyword = accountSearch.value.trim().toLowerCase()
+
+  return latestAccounts.value.filter((item) => {
+    const matchesRole = accountRoleFilter.value === 'all' || item.role === accountRoleFilter.value
+    const haystack = `${item.account} ${item.displayName || ''} ${roleLabel(item.role)}`.toLowerCase()
+    return matchesRole && (!keyword || haystack.includes(keyword))
+  })
+})
 const latestUsers = computed(() => latestAccounts.value.filter((item) => item.role === 'user').slice(0, 6))
 const hotPosts = computed(() => [...allPosts.value].sort((a, b) => (b.likes || 0) - (a.likes || 0)).slice(0, 6))
 const latestPosts = computed(() => [...allPosts.value].slice(0, 8))
@@ -83,7 +104,7 @@ const dashboardPanels = computed(() => [
 ])
 
 const accountStats = computed(() => ({
-  total: accounts.length,
+  total: accounts.value.length,
   users: userAccounts.value.length,
   admins: adminAccounts.value.length,
   chats: chatHistory.length,
@@ -107,6 +128,7 @@ const formatDate = (value) => {
 }
 
 const roleLabel = (role) => (role === 'admin' ? '管理员' : '用户')
+const modeLabel = computed(() => (accountMode.value === 'edit' ? '编辑账号' : '新增账号'))
 const sectionTitleMap = {
   dashboard: '仪表盘',
   users: '用户管理',
@@ -122,6 +144,96 @@ const sectionNoteMap = {
 
 const switchSection = (key) => {
   activeSection.value = key
+}
+
+const refreshAccounts = () => {
+  accounts.value = getAccounts()
+}
+
+const resetAccountForm = () => {
+  accountMode.value = 'create'
+  accountForm.id = ''
+  accountForm.account = ''
+  accountForm.password = ''
+  accountForm.displayName = ''
+  accountForm.role = 'user'
+  accountFeedback.value = ''
+  accountError.value = ''
+}
+
+const editAccount = (item) => {
+  accountMode.value = 'edit'
+  accountForm.id = item.id
+  accountForm.account = item.account
+  accountForm.password = ''
+  accountForm.displayName = item.displayName || item.account
+  accountForm.role = item.role
+  accountFeedback.value = ''
+  accountError.value = ''
+}
+
+const submitAccount = () => {
+  const payload = {
+    account: accountForm.account,
+    password: accountForm.password,
+    displayName: accountForm.displayName,
+    role: accountForm.role,
+  }
+
+  if (accountMode.value === 'edit' && accountForm.id === adminSession.id && payload.role !== 'admin') {
+    accountError.value = '不能把当前登录的管理员账号改成普通用户。'
+    accountFeedback.value = ''
+    return
+  }
+
+  const result =
+    accountMode.value === 'edit' ? updateAccount(accountForm.id, payload) : createAccount(payload)
+
+  if (!result.ok) {
+    accountError.value = result.message
+    accountFeedback.value = ''
+    return
+  }
+
+  if (result.account?.id === adminSession.id) {
+    adminSession.account = result.account.account
+    adminSession.displayName = result.account.displayName
+    adminSession.role = result.account.role
+  }
+
+  refreshAccounts()
+  accountFeedback.value = result.message
+  accountError.value = ''
+  resetAccountForm()
+  accountFeedback.value = result.message
+}
+
+const removeAccount = (item) => {
+  if (item.id === adminSession.id) {
+    accountError.value = '当前登录的管理员账号不能直接删除。'
+    accountFeedback.value = ''
+    return
+  }
+
+  if (!window.confirm(`确认删除账号「${item.account}」吗？删除后该账号不能继续登录。`)) {
+    return
+  }
+
+  const result = deleteAccount(item.id)
+
+  if (!result.ok) {
+    accountError.value = result.message
+    accountFeedback.value = ''
+    return
+  }
+
+  refreshAccounts()
+  accountFeedback.value = result.message
+  accountError.value = ''
+
+  if (accountForm.id === item.id) {
+    resetAccountForm()
+  }
 }
 
 const logout = () => {
@@ -226,50 +338,146 @@ const logout = () => {
         </template>
 
         <template v-else-if="activeSection === 'users'">
-          <section class="admin-card-grid admin-card-grid--compact">
-            <article class="admin-metric-card">
-              <strong>{{ accountStats.total }}</strong>
-              <span>账号总量</span>
+          <section class="admin-card-grid admin-card-grid--compact admin-account-metrics">
+            <article class="admin-metric-card admin-metric-card--total">
+              <span class="admin-metric-card__icon">账</span>
+              <div>
+                <strong>{{ accountStats.total }}</strong>
+                <span>账号总量</span>
+                <small>全部可登录账号</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ accountStats.users }}</strong>
-              <span>用户账号</span>
+            <article class="admin-metric-card admin-metric-card--user">
+              <span class="admin-metric-card__icon">用</span>
+              <div>
+                <strong>{{ accountStats.users }}</strong>
+                <span>用户账号</span>
+                <small>前台旅行用户</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ accountStats.admins }}</strong>
-              <span>管理员账号</span>
+            <article class="admin-metric-card admin-metric-card--admin">
+              <span class="admin-metric-card__icon">管</span>
+              <div>
+                <strong>{{ accountStats.admins }}</strong>
+                <span>管理员账号</span>
+                <small>后台操作人员</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ accountStats.chats }}</strong>
-              <span>AI 会话</span>
+            <article class="admin-metric-card admin-metric-card--chat">
+              <span class="admin-metric-card__icon">AI</span>
+              <div>
+                <strong>{{ accountStats.chats }}</strong>
+                <span>AI 会话</span>
+                <small>问答历史记录</small>
+              </div>
             </article>
           </section>
 
-          <section class="admin-surface-panel">
-            <header class="admin-surface-panel__head">
-              <div>
-                <strong>账号列表</strong>
-                <span>保留现有角色分流逻辑，仅做管理视图重组</span>
-              </div>
-            </header>
+          <section class="admin-panel-grid admin-panel-grid--users">
+            <article class="admin-surface-panel admin-account-form-panel">
+              <header class="admin-surface-panel__head admin-account-form-panel__head">
+                <div>
+                  <strong>{{ modeLabel }}</strong>
+                  <span>{{ accountMode === 'edit' ? '留空密码表示不修改密码' : '创建后账号可立即用于登录' }}</span>
+                </div>
+                <i>{{ accountMode === 'edit' ? 'EDIT' : 'NEW' }}</i>
+              </header>
 
-            <div class="admin-table-grid admin-table-grid--accounts">
-              <div class="admin-table-grid__head">
-                <span>账号</span>
-                <span>昵称</span>
-                <span>角色</span>
-                <span>创建时间</span>
+              <form class="admin-account-form" @submit.prevent="submitAccount">
+                <label class="admin-account-field">
+                  <span>账号</span>
+                  <input v-model.trim="accountForm.account" type="text" placeholder="例如 traveler02" />
+                </label>
+
+                <label class="admin-account-field">
+                  <span>昵称</span>
+                  <input v-model.trim="accountForm.displayName" type="text" placeholder="例如 乡野体验官" />
+                </label>
+
+                <label class="admin-account-field">
+                  <span>{{ accountMode === 'edit' ? '新密码' : '密码' }}</span>
+                  <input
+                    v-model.trim="accountForm.password"
+                    type="password"
+                    :placeholder="accountMode === 'edit' ? '不修改可留空' : '至少 6 位'"
+                  />
+                </label>
+
+                <label class="admin-account-field">
+                  <span>角色</span>
+                  <select v-model="accountForm.role">
+                    <option value="user">用户</option>
+                    <option value="admin">管理员</option>
+                  </select>
+                </label>
+
+                <p v-if="accountError" class="admin-account-message admin-account-message--error">{{ accountError }}</p>
+                <p v-else-if="accountFeedback" class="admin-account-message admin-account-message--success">{{ accountFeedback }}</p>
+
+                <div class="admin-account-form__actions">
+                  <button type="submit" class="primary-btn">
+                    {{ accountMode === 'edit' ? '保存修改' : '新增账号' }}
+                  </button>
+                  <button type="button" class="ghost-btn" @click="resetAccountForm">重置</button>
+                </div>
+              </form>
+            </article>
+
+            <article class="admin-surface-panel admin-surface-panel--wide">
+              <header class="admin-surface-panel__head admin-surface-panel__head--stack">
+                <div>
+                  <strong>账号列表</strong>
+                  <span>支持查询、新增、编辑和删除，当前共 {{ filteredAccounts.length }} 条结果</span>
+                </div>
+              </header>
+
+              <div class="admin-account-toolbar">
+                <div class="admin-account-tools">
+                  <label class="admin-account-search">
+                    <span aria-hidden="true"></span>
+                    <input v-model.trim="accountSearch" type="search" placeholder="搜索账号或昵称" aria-label="搜索账号或昵称" />
+                  </label>
+                  <label class="admin-account-filter">
+                    <select v-model="accountRoleFilter" aria-label="筛选角色">
+                      <option value="all">全部角色</option>
+                      <option value="user">用户</option>
+                      <option value="admin">管理员</option>
+                    </select>
+                  </label>
+                </div>
               </div>
-              <div v-for="item in latestAccounts" :key="item.id" class="admin-table-grid__row">
-                <span>{{ item.account }}</span>
-                <span>{{ item.displayName || item.account }}</span>
-                <span>
-                  <i :class="['admin-role-dot', `admin-role-dot--${item.role}`]"></i>
-                  {{ roleLabel(item.role) }}
-                </span>
-                <span>{{ formatDate(item.createdAt) }}</span>
+
+              <div class="admin-table-grid admin-table-grid--accounts">
+                <div class="admin-table-grid__head">
+                  <span>账号</span>
+                  <span>昵称</span>
+                  <span>角色</span>
+                  <span>最近登录</span>
+                  <span>创建时间</span>
+                  <span>操作</span>
+                </div>
+                <div v-for="item in filteredAccounts" :key="item.id" class="admin-table-grid__row">
+                  <span class="admin-account-identity">
+                    <i>{{ (item.displayName || item.account).slice(0, 1) }}</i>
+                    <b>{{ item.account }}</b>
+                  </span>
+                  <span>{{ item.displayName || item.account }}</span>
+                  <span :class="['admin-role-pill', `admin-role-pill--${item.role}`]">
+                    {{ roleLabel(item.role) }}
+                  </span>
+                  <span class="admin-login-cell">
+                    <b>{{ item.lastLoginAt ? formatDate(item.lastLoginAt) : '尚未登录' }}</b>
+                    <small>登录 {{ item.loginCount || 0 }} 次</small>
+                  </span>
+                  <span>{{ formatDate(item.createdAt) }}</span>
+                  <span class="admin-row-actions">
+                    <button type="button" @click="editAccount(item)">编辑</button>
+                    <button type="button" class="admin-row-actions__danger" @click="removeAccount(item)">删除</button>
+                  </span>
+                </div>
+                <div v-if="!filteredAccounts.length" class="admin-table-grid__empty">暂无匹配账号</div>
               </div>
-            </div>
+            </article>
           </section>
         </template>
 
@@ -673,6 +881,11 @@ const logout = () => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.admin-panel-grid--users {
+  grid-template-columns: 360px minmax(0, 1fr);
+  align-items: start;
+}
+
 .admin-surface-panel {
   padding: 1.2rem;
 }
@@ -687,6 +900,327 @@ const logout = () => {
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+
+.admin-surface-panel__head--stack {
+  align-items: flex-start;
+  margin-bottom: 0.85rem;
+}
+
+.admin-account-metrics .admin-metric-card {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-height: 128px;
+  padding: 1.15rem;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(255, 253, 249, 0.9), transparent 35%),
+    linear-gradient(135deg, rgba(255, 253, 249, 0.98), rgba(241, 245, 231, 0.72));
+}
+
+.admin-account-metrics .admin-metric-card::after {
+  content: '';
+  position: absolute;
+  right: -32px;
+  bottom: -40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(95, 127, 75, 0.08);
+}
+
+.admin-metric-card__icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: rgba(229, 237, 216, 0.9);
+  color: var(--primary-deep);
+  font-size: 1rem;
+  font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.admin-account-metrics .admin-metric-card > div {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.admin-account-metrics .admin-metric-card strong {
+  font-size: 2.25rem;
+}
+
+.admin-account-metrics .admin-metric-card span:not(.admin-metric-card__icon) {
+  color: var(--title);
+  font-weight: 900;
+}
+
+.admin-account-metrics .admin-metric-card small {
+  color: var(--text-soft);
+  font-weight: 700;
+}
+
+.admin-metric-card--user .admin-metric-card__icon {
+  background: rgba(122, 166, 173, 0.16);
+  color: #426f72;
+}
+
+.admin-metric-card--admin .admin-metric-card__icon {
+  background: rgba(217, 137, 91, 0.14);
+  color: #a8643a;
+}
+
+.admin-metric-card--chat .admin-metric-card__icon {
+  background: rgba(232, 168, 62, 0.14);
+  color: #98681f;
+}
+
+.admin-account-form-panel {
+  position: sticky;
+  top: 1rem;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 249, 0.96), rgba(248, 250, 242, 0.92)),
+    radial-gradient(circle at 100% 0%, rgba(229, 237, 216, 0.65), transparent 38%);
+}
+
+.admin-account-form-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: linear-gradient(180deg, var(--primary), rgba(122, 166, 173, 0.75));
+}
+
+.admin-account-form-panel__head {
+  position: relative;
+  align-items: center;
+}
+
+.admin-account-form-panel__head > div,
+.admin-surface-panel__head--stack > div {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.admin-account-form-panel__head strong,
+.admin-surface-panel__head--stack strong {
+  line-height: 1.2;
+}
+
+.admin-account-form-panel__head span,
+.admin-surface-panel__head--stack span {
+  display: block;
+  line-height: 1.55;
+}
+
+.admin-account-form-panel__head i {
+  display: inline-flex;
+  min-height: 32px;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(95, 127, 75, 0.12);
+  color: var(--primary-deep);
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.admin-account-form {
+  display: grid;
+  gap: 1.05rem;
+}
+
+.admin-account-form label {
+  display: grid;
+  gap: 0.55rem;
+  color: var(--text-soft);
+  font-weight: 800;
+}
+
+.admin-account-field span,
+.admin-account-tools label span {
+  color: var(--title);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.admin-account-form input,
+.admin-account-form select,
+.admin-account-tools input,
+.admin-account-tools select {
+  appearance: none;
+  width: 100%;
+  min-height: 58px;
+  height: 58px;
+  padding: 0 1.1rem;
+  border: 1px solid rgba(220, 210, 191, 0.88);
+  border-radius: 18px;
+  outline: none;
+  background: rgba(255, 253, 249, 0.94);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.admin-account-form select,
+.admin-account-tools select {
+  padding-right: 2.6rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, rgba(48, 67, 54, 0.78) 50%),
+    linear-gradient(135deg, rgba(48, 67, 54, 0.78) 50%, transparent 50%);
+  background-position:
+    calc(100% - 24px) 50%,
+    calc(100% - 17px) 50%;
+  background-size: 7px 7px, 7px 7px;
+  background-repeat: no-repeat;
+}
+
+.admin-account-form input::placeholder,
+.admin-account-tools input::placeholder {
+  color: rgba(102, 120, 95, 0.52);
+  font-weight: 800;
+}
+
+.admin-account-form input:focus,
+.admin-account-form select:focus,
+.admin-account-tools input:focus,
+.admin-account-tools select:focus {
+  border-color: rgba(95, 127, 75, 0.62);
+  box-shadow: 0 0 0 4px rgba(95, 127, 75, 0.12);
+}
+
+.admin-account-form__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.admin-account-form__actions .primary-btn,
+.admin-account-form__actions .ghost-btn {
+  min-height: 58px;
+  border-radius: 999px;
+  font-size: 1.05rem;
+}
+
+.admin-account-form__actions .primary-btn {
+  width: 100%;
+}
+
+.admin-account-form__actions .ghost-btn {
+  width: 100%;
+}
+
+.admin-account-message {
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  font-weight: 800;
+}
+
+.admin-account-message--error {
+  background: rgba(182, 94, 79, 0.1);
+  color: #b65e4f;
+}
+
+.admin-account-message--success {
+  background: rgba(95, 127, 75, 0.12);
+  color: var(--primary-deep);
+}
+
+.admin-account-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.95rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.admin-account-tools {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) 180px;
+  align-items: center;
+  gap: 0.8rem;
+  width: min(100%, 620px);
+}
+
+.admin-account-tools label {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+
+.admin-account-tools input,
+.admin-account-tools select {
+  min-height: 56px;
+  height: 56px;
+  border: 1px solid rgba(220, 210, 191, 0.82);
+  border-radius: 18px;
+  background-color: rgba(255, 253, 249, 0.96);
+  font-size: 1.05rem;
+  font-weight: 800;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.76),
+    0 10px 22px rgba(77, 92, 58, 0.05);
+}
+
+.admin-account-search {
+  border-right: 0;
+}
+
+.admin-account-search span {
+  position: absolute;
+  left: 1.15rem;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border: 2.4px solid rgba(95, 127, 75, 0.72);
+  border-radius: 50%;
+  transform: translateY(-56%);
+  pointer-events: none;
+}
+
+.admin-account-search span::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  width: 9px;
+  border-top: 2.4px solid rgba(95, 127, 75, 0.72);
+  transform: rotate(45deg);
+}
+
+.admin-account-search input {
+  padding-left: 3.2rem;
+}
+
+.admin-account-filter select {
+  font-weight: 800;
+  background-position:
+    calc(100% - 24px) 50%,
+    calc(100% - 17px) 50%;
+}
+
+.admin-account-tools input:focus,
+.admin-account-tools select:focus {
+  border-color: rgba(95, 127, 75, 0.58);
+  box-shadow:
+    0 0 0 4px rgba(95, 127, 75, 0.12),
+    0 12px 24px rgba(77, 92, 58, 0.07);
 }
 
 .admin-list-table,
@@ -742,7 +1276,8 @@ const logout = () => {
   display: grid;
   overflow: hidden;
   border: 1px solid rgba(220, 210, 191, 0.58);
-  border-radius: 18px;
+  border-radius: 22px;
+  background: rgba(255, 253, 249, 0.72);
 }
 
 .admin-table-grid__head,
@@ -754,7 +1289,8 @@ const logout = () => {
 }
 
 .admin-table-grid__head {
-  background: rgba(229, 237, 216, 0.64);
+  background:
+    linear-gradient(180deg, rgba(229, 237, 216, 0.86), rgba(241, 245, 231, 0.76));
 }
 
 .admin-table-grid__row {
@@ -763,9 +1299,18 @@ const logout = () => {
   background: rgba(255, 253, 249, 0.88);
 }
 
+.admin-table-grid--accounts .admin-table-grid__row {
+  min-height: 82px;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.admin-table-grid--accounts .admin-table-grid__row:hover {
+  background: rgba(255, 253, 249, 0.98);
+}
+
 .admin-table-grid--accounts .admin-table-grid__head,
 .admin-table-grid--accounts .admin-table-grid__row {
-  grid-template-columns: 1.1fr 1fr 0.8fr 1fr;
+  grid-template-columns: 1.12fr 0.9fr 0.7fr 1fr 0.9fr 126px;
 }
 
 .admin-table-grid--recommend .admin-table-grid__head,
@@ -794,6 +1339,105 @@ const logout = () => {
   background: #86a59a;
 }
 
+.admin-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-account-identity i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 14px;
+  background: rgba(95, 127, 75, 0.12);
+  color: var(--primary-deep);
+  font-style: normal;
+  font-weight: 900;
+}
+
+.admin-account-identity b {
+  overflow: hidden;
+  color: var(--title);
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-role-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 34px;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  font-weight: 900;
+}
+
+.admin-role-pill--user {
+  background: rgba(122, 166, 173, 0.14);
+  color: #426f72;
+}
+
+.admin-role-pill--admin {
+  background: rgba(217, 137, 91, 0.14);
+  color: #a8643a;
+}
+
+.admin-login-cell {
+  display: grid;
+  gap: 0.16rem;
+}
+
+.admin-login-cell b {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.admin-login-cell small {
+  color: var(--text-soft);
+  font-size: 0.8rem;
+}
+
+.admin-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.admin-row-actions button {
+  min-height: 36px;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(229, 237, 216, 0.8);
+  color: var(--primary-deep);
+  font-weight: 900;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.admin-row-actions button:hover {
+  transform: translateY(-1px);
+  background: rgba(229, 237, 216, 1);
+}
+
+.admin-row-actions__danger {
+  background: rgba(182, 94, 79, 0.1) !important;
+  color: #b65e4f !important;
+}
+
+.admin-table-grid__empty {
+  padding: 1.2rem;
+  color: var(--text-soft);
+  text-align: center;
+  background: rgba(255, 253, 249, 0.88);
+  border-top: 1px solid rgba(220, 210, 191, 0.5);
+}
+
 .admin-post-brief {
   grid-template-columns: 1fr;
   justify-items: start;
@@ -809,6 +1453,11 @@ const logout = () => {
 
   .admin-panel-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-account-form-panel {
+    position: relative;
+    top: auto;
   }
 }
 
@@ -872,6 +1521,25 @@ const logout = () => {
   .admin-list-table__row,
   .admin-tag-stack__row {
     min-width: 640px;
+  }
+
+  .admin-account-tools {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .admin-account-toolbar {
+    justify-content: stretch;
+  }
+
+  .admin-surface-panel__head--stack {
+    align-items: stretch;
+  }
+
+  .admin-table-grid--accounts .admin-table-grid__head,
+  .admin-table-grid--accounts .admin-table-grid__row {
+    min-width: 920px;
   }
 
   .admin-list-table__row,
