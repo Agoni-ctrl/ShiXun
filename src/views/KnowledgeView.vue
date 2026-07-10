@@ -1,4 +1,5 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import { clearSession } from '../utils/auth'
@@ -9,6 +10,7 @@ import KnowledgeCard from '../components/KnowledgeCard.vue'
 
 const router = useRouter()
 
+const FAVORITES_KEY = 'rural_tour_favorites'
 
 const knowledgeCards = [
   {
@@ -67,6 +69,47 @@ const knowledgeCards = [
   },
 ]
 
+const filterOptions = ['全部', '古村', '山野', '民宿', '采摘', '水岸', '集市']
+const activeFilter = ref('全部')
+
+const loadFavorites = () => {
+  try {
+    const saved = localStorage.getItem(FAVORITES_KEY)
+    return saved ? JSON.parse(saved) : []
+  } catch {
+    return []
+  }
+}
+
+const favorites = ref(loadFavorites())
+
+const persistFavorites = () => {
+  localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites.value))
+}
+
+const filteredCards = computed(() => {
+  if (activeFilter.value === '全部') return knowledgeCards
+  return knowledgeCards.filter((card) => card.tag.includes(activeFilter.value))
+})
+
+const favoriteCount = computed(() => favorites.value.length)
+
+const toggleFavorite = (title) => {
+  const idx = favorites.value.indexOf(title)
+  if (idx === -1) {
+    favorites.value.push(title)
+  } else {
+    favorites.value.splice(idx, 1)
+  }
+  persistFavorites()
+}
+
+const isFavorited = (title) => favorites.value.includes(title)
+
+const selectFilter = (filter) => {
+  activeFilter.value = filter
+}
+
 const logout = () => {
   clearSession()
   router.push('/login')
@@ -80,16 +123,58 @@ const logout = () => {
     <section class="knowledge-gallery-hero">
       <div class="knowledge-ornament knowledge-ornament--waves"></div>
       <div class="knowledge-ornament knowledge-ornament--ladder"></div>
+      <div class="knowledge-ornament knowledge-ornament--dots"></div>
+      <div class="knowledge-ornament knowledge-ornament--arch"></div>
+
       <p class="knowledge-gallery__kicker">乡村推荐</p>
       <span class="knowledge-gallery__divider"></span>
       <h2>精选目的地与玩法</h2>
+
       <div class="knowledge-gallery__intro-box">
         <p>把古村、民宿、采摘、活动和水岸慢游整理成目录式卡片，以更清晰的层级帮助你快速浏览、比较与筛选。</p>
       </div>
+
+      <div class="knowledge-gallery__stats">
+        <div class="knowledge-gallery__stat">
+          <strong>{{ knowledgeCards.length }}</strong>
+          <span>精选目的地</span>
+        </div>
+        <div class="knowledge-gallery__stat">
+          <strong>{{ filterOptions.length - 1 }}</strong>
+          <span>玩法分类</span>
+        </div>
+        <div class="knowledge-gallery__stat" v-if="favoriteCount > 0">
+          <strong>{{ favoriteCount }}</strong>
+          <span>已收藏</span>
+        </div>
+      </div>
     </section>
 
-    <section class="knowledge-gallery-grid" aria-label="乡村推荐目录">
-      <KnowledgeCard v-for="card in knowledgeCards" :key="card.title" :card="card" />
+    <section class="knowledge-gallery-filter" aria-label="分类筛选">
+      <button
+        v-for="filter in filterOptions"
+        :key="filter"
+        type="button"
+        class="knowledge-gallery-filter__chip"
+        :class="{ 'knowledge-gallery-filter__chip--active': activeFilter === filter }"
+        @click="selectFilter(filter)"
+      >
+        {{ filter }}
+      </button>
+    </section>
+
+    <p v-if="!filteredCards.length" class="knowledge-gallery__empty">
+      该分类下暂无推荐，请试试其他分类。
+    </p>
+
+    <section v-else class="knowledge-gallery-grid" aria-label="乡村推荐目录">
+      <KnowledgeCard
+        v-for="card in filteredCards"
+        :key="card.title"
+        :card="card"
+        :favorited="isFavorited(card.title)"
+        @toggle-favorite="toggleFavorite"
+      />
     </section>
   </main>
 </template>
@@ -153,6 +238,30 @@ const logout = () => {
   line-height: 1.9;
 }
 
+.knowledge-gallery__stats {
+  display: flex;
+  gap: 2.5rem;
+  margin-top: 0.6rem;
+}
+
+.knowledge-gallery__stat {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+}
+
+.knowledge-gallery__stat strong {
+  font-size: 1.5rem;
+  font-weight: 900;
+  color: var(--primary-deep);
+}
+
+.knowledge-gallery__stat span {
+  font-size: 0.85rem;
+  color: var(--text-soft);
+  letter-spacing: 0.06em;
+}
+
 .knowledge-ornament {
   position: absolute;
   pointer-events: none;
@@ -174,6 +283,69 @@ const logout = () => {
   height: 170px;
   background: repeating-linear-gradient(180deg, rgba(217, 137, 91, 0.22) 0 4px, transparent 4px 36px);
   border-left: 4px solid rgba(217, 137, 91, 0.18);
+}
+
+.knowledge-ornament--dots {
+  left: 60px;
+  bottom: 30px;
+  width: 90px;
+  height: 90px;
+  background: radial-gradient(circle, rgba(91, 142, 201, 0.22) 2px, transparent 2px);
+  background-size: 18px 18px;
+}
+
+.knowledge-ornament--arch {
+  right: 40px;
+  bottom: 20px;
+  width: 120px;
+  height: 60px;
+  border: 2px solid rgba(232, 166, 80, 0.18);
+  border-radius: 60px 60px 0 0;
+  border-bottom: none;
+}
+
+.knowledge-gallery-filter {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0 0 2rem;
+}
+
+.knowledge-gallery-filter__chip {
+  min-height: 38px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: rgba(229, 237, 216, 0.46);
+  color: var(--primary-deep);
+  font-weight: 700;
+  font-size: 0.92rem;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.knowledge-gallery-filter__chip:hover {
+  transform: translateY(-1px);
+  border-color: rgba(95, 127, 75, 0.35);
+  background: rgba(95, 127, 75, 0.12);
+}
+
+.knowledge-gallery-filter__chip--active {
+  background: var(--primary);
+  color: #fffdf9;
+  border-color: var(--primary-deep);
+  box-shadow: 0 8px 20px rgba(95, 127, 75, 0.2);
+}
+
+.knowledge-gallery-filter__chip--active:hover {
+  background: var(--primary-deep);
+}
+
+.knowledge-gallery__empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--text-soft);
+  font-size: 1.05rem;
 }
 
 .knowledge-gallery-grid {
@@ -200,6 +372,10 @@ const logout = () => {
 
   .knowledge-gallery-grid {
     grid-template-columns: 1fr;
+  }
+
+  .knowledge-gallery__stats {
+    gap: 1.5rem;
   }
 }
 </style>

@@ -31,6 +31,8 @@ const inputMessage = ref('')
 const isTyping = ref(false)
 const messagesContainer = ref(null)
 const inputRef = ref(null)
+const currentTheme = ref('default')
+const showClearModal = ref(false)
 
 const todayChats = computed(() => {
   const today = new Date().toDateString()
@@ -105,6 +107,11 @@ const switchChat = (chatId) => {
 
 
 const clearCurrentConversation = () => {
+  showClearModal.value = true
+}
+
+const confirmClearConversation = () => {
+  showClearModal.value = false
   messages.value = [...starterReply]
   inputMessage.value = ''
   isTyping.value = false
@@ -124,6 +131,14 @@ const clearCurrentConversation = () => {
     autoResize()
     scrollToBottom()
   })
+}
+
+const cancelClearConversation = () => {
+  showClearModal.value = false
+}
+
+const switchTheme = (theme) => {
+  currentTheme.value = theme
 }
 const deleteChat = (chatId) => {
   chatHistory.value = chatHistory.value.filter((chat) => chat.id !== chatId)
@@ -353,7 +368,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="assistant-shell assistant-scroll-shell">
+  <main class="assistant-shell assistant-scroll-shell" :class="`assistant-theme--${currentTheme}`">
     <AppHeader @logout="logout" />
 
     <section class="assistant-studio">
@@ -362,9 +377,24 @@ onBeforeUnmount(() => {
         <h1>乡旅智能助手</h1>
         <div class="assistant-theme-bar" aria-label="主题切换">
           <span>主题：</span>
-          <button type="button" class="assistant-theme-btn assistant-theme-btn--active">默认主题</button>
-          <button type="button" class="assistant-theme-btn">雅致主题</button>
-          <button type="button" class="assistant-theme-btn">古韵主题</button>
+          <button
+            type="button"
+            class="assistant-theme-btn"
+            :class="{ 'assistant-theme-btn--active': currentTheme === 'default' }"
+            @click="switchTheme('default')"
+          >默认主题</button>
+          <button
+            type="button"
+            class="assistant-theme-btn"
+            :class="{ 'assistant-theme-btn--active': currentTheme === 'elegant' }"
+            @click="switchTheme('elegant')"
+          >雅致主题</button>
+          <button
+            type="button"
+            class="assistant-theme-btn"
+            :class="{ 'assistant-theme-btn--active': currentTheme === 'classical' }"
+            @click="switchTheme('classical')"
+          >古韵主题</button>
           <button type="button" class="assistant-clear-btn" @click="clearCurrentConversation">清空对话</button>
         </div>
       </header>
@@ -447,6 +477,22 @@ onBeforeUnmount(() => {
         </footer>
       </section>
     </section>
+
+    <Teleport to="body">
+      <div v-if="showClearModal" class="assistant-modal-overlay" @click.self="cancelClearConversation">
+        <div class="assistant-modal-card">
+          <div class="assistant-modal-icon">
+            <span>⚠</span>
+          </div>
+          <h2 class="assistant-modal-title">清空对话</h2>
+          <p class="assistant-modal-desc">确定要清空当前对话吗？此操作无法撤销，对话内容将被永久清除。</p>
+          <div class="assistant-modal-actions">
+            <button type="button" class="assistant-modal-btn assistant-modal-btn--cancel" @click="cancelClearConversation">取消</button>
+            <button type="button" class="assistant-modal-btn assistant-modal-btn--confirm" @click="confirmClearConversation">确认清空</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </main>
 </template>
 <style scoped>
@@ -767,5 +813,308 @@ onBeforeUnmount(() => {
     padding-left: 1rem;
     padding-right: 1rem;
   }
+}
+
+/* ===== 主题样式 ===== */
+
+/* 雅致主题 */
+.assistant-theme--elegant {
+  --assistant-primary: #6b7b8d;
+  --assistant-primary-deep: #4a5868;
+  --assistant-accent: #e8ecf1;
+  --assistant-accent-soft: #f0f3f7;
+  --assistant-bg: rgba(248, 250, 252, 0.86);
+  --assistant-panel-bg: rgba(245, 247, 250, 0.78);
+  --assistant-border: rgba(189, 198, 207, 0.82);
+  --assistant-shadow: 0 22px 50px rgba(74, 88, 104, 0.1);
+  --assistant-message-mark-bg: rgba(107, 123, 141, 0.78);
+  --assistant-user-bubble-bg: rgba(232, 236, 241, 0.86);
+  --assistant-active-bg: rgba(232, 236, 241, 0.82);
+}
+
+.assistant-theme--elegant .assistant-studio {
+  background:
+    linear-gradient(45deg, rgba(107, 123, 141, 0.025) 25%, transparent 25%) 0 0 / 42px 42px,
+    var(--assistant-bg);
+  border-color: var(--assistant-border);
+  box-shadow: var(--assistant-shadow);
+}
+
+.assistant-theme--elegant .assistant-studio__header h1 {
+  color: var(--assistant-primary-deep);
+}
+
+.assistant-theme--elegant .assistant-message-mark {
+  background: var(--assistant-message-mark-bg);
+}
+
+.assistant-theme--elegant .assistant-message-line--user .assistant-message-bubble {
+  background: var(--assistant-user-bubble-bg);
+}
+
+.assistant-theme--elegant .assistant-messages-panel {
+  background: rgba(232, 236, 241, 0.34);
+}
+
+.assistant-theme--elegant .assistant-theme-btn--active {
+  border-color: rgba(107, 123, 141, 0.38);
+  background: var(--assistant-primary-deep);
+}
+
+.assistant-theme--elegant .assistant-new-chat-pill {
+  border-color: rgba(107, 123, 141, 0.32);
+  color: var(--assistant-primary-deep);
+}
+
+.assistant-theme--elegant .assistant-history-pill--active {
+  border-color: rgba(107, 123, 141, 0.38);
+  background: var(--assistant-active-bg);
+  color: var(--assistant-primary-deep);
+}
+
+.assistant-theme--elegant .assistant-send-btn {
+  background: var(--assistant-primary);
+}
+
+.assistant-theme--elegant .assistant-send-btn:hover {
+  background: var(--assistant-primary-deep);
+}
+
+.assistant-theme--elegant .assistant-textarea:focus {
+  border-color: rgba(107, 123, 141, 0.46);
+  box-shadow: 0 0 0 4px rgba(107, 123, 141, 0.1);
+}
+
+.assistant-theme--elegant .assistant-typing-indicator span {
+  background: var(--assistant-primary);
+}
+
+/* 古韵主题 */
+.assistant-theme--classical {
+  --assistant-primary: #b8860b;
+  --assistant-primary-deep: #8b6914;
+  --assistant-accent: #f5e6c8;
+  --assistant-accent-soft: #faf3e6;
+  --assistant-bg: rgba(253, 250, 242, 0.86);
+  --assistant-panel-bg: rgba(250, 245, 235, 0.78);
+  --assistant-border: rgba(210, 190, 160, 0.82);
+  --assistant-shadow: 0 22px 50px rgba(139, 105, 20, 0.1);
+  --assistant-message-mark-bg: rgba(184, 134, 11, 0.78);
+  --assistant-user-bubble-bg: rgba(245, 230, 200, 0.86);
+  --assistant-active-bg: rgba(245, 230, 200, 0.82);
+}
+
+.assistant-theme--classical .assistant-studio {
+  background:
+    linear-gradient(45deg, rgba(184, 134, 11, 0.025) 25%, transparent 25%) 0 0 / 42px 42px,
+    var(--assistant-bg);
+  border-color: var(--assistant-border);
+  box-shadow: var(--assistant-shadow);
+}
+
+.assistant-theme--classical .assistant-studio__header h1 {
+  color: var(--assistant-primary-deep);
+  font-family: 'STKaiti', 'KaiTi', 'Songti SC', serif;
+}
+
+.assistant-theme--classical .assistant-message-mark {
+  background: var(--assistant-message-mark-bg);
+}
+
+.assistant-theme--classical .assistant-message-line--user .assistant-message-bubble {
+  background: var(--assistant-user-bubble-bg);
+}
+
+.assistant-theme--classical .assistant-messages-panel {
+  background: rgba(245, 230, 200, 0.34);
+}
+
+.assistant-theme--classical .assistant-theme-btn--active {
+  border-color: rgba(184, 134, 11, 0.38);
+  background: var(--assistant-primary-deep);
+}
+
+.assistant-theme--classical .assistant-new-chat-pill {
+  border-color: rgba(184, 134, 11, 0.32);
+  color: var(--assistant-primary-deep);
+}
+
+.assistant-theme--classical .assistant-history-pill--active {
+  border-color: rgba(184, 134, 11, 0.38);
+  background: var(--assistant-active-bg);
+  color: var(--assistant-primary-deep);
+}
+
+.assistant-theme--classical .assistant-send-btn {
+  background: var(--assistant-primary);
+}
+
+.assistant-theme--classical .assistant-send-btn:hover {
+  background: var(--assistant-primary-deep);
+}
+
+.assistant-theme--classical .assistant-textarea:focus {
+  border-color: rgba(184, 134, 11, 0.46);
+  box-shadow: 0 0 0 4px rgba(184, 134, 11, 0.1);
+}
+
+.assistant-theme--classical .assistant-typing-indicator span {
+  background: var(--assistant-primary);
+}
+
+/* ===== 清空对话弹框 ===== */
+
+.assistant-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(6px);
+  animation: assistant-modal-fade-in 0.22s ease;
+}
+
+@keyframes assistant-modal-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.assistant-modal-card {
+  width: min(420px, calc(100% - 48px));
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem 2rem 1.75rem;
+  border: 1px solid rgba(220, 210, 191, 0.82);
+  border-radius: 20px;
+  background: rgba(255, 253, 249, 0.94);
+  box-shadow: 0 28px 70px rgba(77, 92, 58, 0.18);
+  backdrop-filter: blur(16px);
+  animation: assistant-modal-slide-up 0.28s ease;
+}
+
+@keyframes assistant-modal-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.assistant-modal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(255, 193, 7, 0.16);
+}
+
+.assistant-modal-icon span {
+  font-size: 1.6rem;
+  font-style: normal;
+}
+
+.assistant-modal-title {
+  color: var(--title);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.assistant-modal-desc {
+  color: var(--text-soft);
+  font-size: 0.92rem;
+  line-height: 1.65;
+  text-align: center;
+}
+
+.assistant-modal-actions {
+  display: flex;
+  gap: 0.85rem;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.assistant-modal-btn {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.assistant-modal-btn:hover {
+  transform: translateY(-1px);
+}
+
+.assistant-modal-btn--cancel {
+  border: 1px solid var(--line-soft);
+  background: rgba(245, 241, 230, 0.72);
+  color: var(--text-soft);
+}
+
+.assistant-modal-btn--cancel:hover {
+  background: rgba(236, 228, 213, 0.82);
+}
+
+.assistant-modal-btn--confirm {
+  background: #b65e4f;
+  color: #fffdf9;
+  box-shadow: 0 10px 22px rgba(182, 94, 79, 0.22);
+}
+
+.assistant-modal-btn--confirm:hover {
+  background: #9d4a3a;
+}
+
+/* 雅致主题弹框适配 */
+.assistant-theme--elegant .assistant-modal-card {
+  border-color: rgba(189, 198, 207, 0.82);
+  background: rgba(248, 250, 252, 0.94);
+  box-shadow: 0 28px 70px rgba(74, 88, 104, 0.18);
+}
+
+.assistant-theme--elegant .assistant-modal-btn--cancel {
+  border-color: rgba(189, 198, 207, 0.72);
+  background: rgba(232, 236, 241, 0.72);
+  color: #4a5868;
+}
+
+.assistant-theme--elegant .assistant-modal-btn--cancel:hover {
+  background: rgba(220, 226, 232, 0.82);
+}
+
+.assistant-theme--elegant .assistant-modal-btn--confirm {
+  background: #b65e4f;
+  color: #fffdf9;
+}
+
+/* 古韵主题弹框适配 */
+.assistant-theme--classical .assistant-modal-card {
+  border-color: rgba(210, 190, 160, 0.82);
+  background: rgba(253, 250, 242, 0.94);
+  box-shadow: 0 28px 70px rgba(139, 105, 20, 0.18);
+}
+
+.assistant-theme--classical .assistant-modal-btn--cancel {
+  border-color: rgba(210, 190, 160, 0.72);
+  background: rgba(245, 230, 200, 0.72);
+  color: #8b6914;
+}
+
+.assistant-theme--classical .assistant-modal-btn--cancel:hover {
+  background: rgba(235, 218, 185, 0.82);
+}
+
+.assistant-theme--classical .assistant-modal-btn--confirm {
+  background: #b65e4f;
+  color: #fffdf9;
 }
 </style>

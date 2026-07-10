@@ -116,14 +116,6 @@ const fillDemoAccount = (role) => {
 
 <template>
   <main class="auth-travel-shell">
-    <header class="auth-topbar">
-      <div class="auth-topbar__brand">
-        <span>Rural Smart Travel</span>
-        <strong>乡村旅游智慧推荐平台</strong>
-        <p>发现乡村之美 · 体验智慧旅行</p>
-      </div>
-    </header>
-
     <section class="auth-landscape-card">
       <div class="auth-welcome-panel">
         <div>
@@ -279,6 +271,9 @@ const fillDemoAccount = (role) => {
 <style scoped>
 .auth-travel-shell {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 100vh;
   overflow: hidden;
   padding: 30px clamp(20px, 5vw, 70px) 48px;
@@ -316,47 +311,9 @@ const fillDemoAccount = (role) => {
   opacity: 0.85;
 }
 
-.auth-topbar,
 .auth-landscape-card {
   position: relative;
   z-index: 1;
-}
-
-.auth-topbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 42px;
-}
-
-.auth-topbar__brand {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.auth-topbar__brand span {
-  color: var(--primary);
-  font-size: 0.78rem;
-  font-weight: 900;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.auth-topbar__brand strong {
-  color: var(--title);
-  font-size: clamp(1.55rem, 2.8vw, 2.25rem);
-  font-weight: 900;
-  line-height: 1.15;
-}
-
-.auth-topbar__brand p {
-  color: var(--text-soft);
-  font-weight: 700;
-}
-
-
-.auth-landscape-card {
   width: min(880px, 100%);
   margin: 0 auto;
   display: grid;
@@ -681,11 +638,6 @@ const fillDemoAccount = (role) => {
 @media (max-width: 700px) {
   .auth-travel-shell {
     padding: 18px 14px 32px;
-  }
-
-  .auth-topbar {
-    flex-direction: column;
-    margin-bottom: 24px;
   }
 
   .auth-feature-grid,

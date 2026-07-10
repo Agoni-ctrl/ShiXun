@@ -169,6 +169,8 @@ const normalizePost = (post, index = 0) => ({
   comments: Number(post.comments || 0),
   liked: Boolean(post.liked),
   favorited: Boolean(post.favorited),
+  commentEntries: Array.isArray(post.commentEntries) ? post.commentEntries : [],
+  commentDraft: post.commentDraft || '',
 })
 
 const loadPosts = () => {
@@ -483,7 +485,7 @@ const logout = () => {
                 </button>
                 <button
                   type="button"
-                  class="community-icon-action"
+                  class="community-icon-action community-icon-action--comment"
                   :class="{ 'community-icon-action--active': expandedCommentId === post.id }"
                   :aria-expanded="expandedCommentId === post.id"
                   @click="toggleCommentPanel(post.id)"
@@ -492,7 +494,7 @@ const logout = () => {
                 </button>
                 <button
                   type="button"
-                  class="community-icon-action"
+                  class="community-icon-action community-icon-action--share"
                   :class="{ 'community-icon-action--active': sharePulseId === post.id || post.shared }"
                   @click="sharePost(post.id)"
                 >
@@ -789,6 +791,22 @@ const logout = () => {
   font-weight: 800;
 }
 
+.community-alert-card--warm {
+  border-color: rgba(217, 137, 91, 0.22);
+}
+
+.community-alert-card--sky {
+  border-color: rgba(91, 142, 201, 0.22);
+}
+
+.community-alert-card--gold {
+  border-color: rgba(232, 166, 80, 0.25);
+}
+
+.community-alert-card--berry {
+  border-color: rgba(192, 112, 140, 0.22);
+}
+
 .community-section-title--feed {
   align-items: flex-start;
 }
@@ -807,7 +825,24 @@ const logout = () => {
   align-items: center;
   min-height: 132px;
   padding: 1rem;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-left: 3px solid transparent;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.community-news-item--warm {
+  border-left-color: rgba(217, 137, 91, 0.35);
+}
+
+.community-news-item--sky {
+  border-left-color: rgba(91, 142, 201, 0.35);
+}
+
+.community-news-item--gold {
+  border-left-color: rgba(232, 166, 80, 0.4);
+}
+
+.community-news-item--berry {
+  border-left-color: rgba(192, 112, 140, 0.35);
 }
 
 .community-news-item__thumb {
@@ -884,6 +919,61 @@ const logout = () => {
 
 .community-icon-action span {
   color: var(--primary-deep);
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.community-icon-action--like span {
+  color: #e07080;
+}
+
+.community-icon-action--like:hover {
+  background: rgba(224, 112, 128, 0.1);
+  color: #e07080;
+}
+
+.community-icon-action--like.community-icon-action--active {
+  background: rgba(224, 112, 128, 0.14);
+  color: #d44a5e;
+}
+
+.community-icon-action--like.community-icon-action--active span {
+  color: #d44a5e;
+}
+
+.community-icon-action--comment span {
+  color: #5b8ec9;
+}
+
+.community-icon-action--comment:hover {
+  background: rgba(91, 142, 201, 0.1);
+  color: #5b8ec9;
+}
+
+.community-icon-action--comment.community-icon-action--active {
+  background: rgba(91, 142, 201, 0.14);
+  color: #3d72b0;
+}
+
+.community-icon-action--comment.community-icon-action--active span {
+  color: #3d72b0;
+}
+
+.community-icon-action--share span {
+  color: #e8a650;
+}
+
+.community-icon-action--share:hover {
+  background: rgba(232, 166, 80, 0.1);
+  color: #e8a650;
+}
+
+.community-icon-action--share.community-icon-action--active {
+  background: rgba(232, 166, 80, 0.14);
+  color: #c88530;
+}
+
+.community-icon-action--share.community-icon-action--active span {
+  color: #c88530;
 }
 
 .community-icon-action--active,
@@ -896,7 +986,7 @@ const logout = () => {
   grid-column: 1 / -1;
   display: grid;
   gap: 0.9rem;
-  padding-top: 0.4rem;
+  padding-top: 0.9rem;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -919,8 +1009,8 @@ const logout = () => {
 }
 
 .community-comment-textarea:focus {
-  border-color: rgba(95, 127, 75, 0.48);
-  box-shadow: 0 0 0 4px rgba(95, 127, 75, 0.1);
+  border-color: rgba(91, 142, 201, 0.5);
+  box-shadow: 0 0 0 4px rgba(91, 142, 201, 0.08);
 }
 
 .community-comment-list {
@@ -933,8 +1023,18 @@ const logout = () => {
   gap: 0.45rem;
   padding: 0.9rem 1rem;
   border: 1px solid rgba(220, 210, 191, 0.72);
-  border-radius: 18px;
+  border-left: 3px solid #5b8ec9;
+  border-radius: 0 18px 18px 0;
   background: rgba(241, 245, 231, 0.36);
+  transition: border-color 0.2s ease;
+}
+
+.community-comment-item:nth-child(2n) {
+  border-left-color: #e8a650;
+}
+
+.community-comment-item:nth-child(3n) {
+  border-left-color: #e07080;
 }
 
 .community-comment-item__meta {
@@ -1030,6 +1130,21 @@ const logout = () => {
   color: var(--primary-deep);
   font-size: 0.82rem;
   font-weight: 900;
+}
+
+.community-rank-row:first-child > span {
+  background: rgba(224, 112, 128, 0.18);
+  color: #d44a5e;
+}
+
+.community-rank-row:nth-child(2) > span {
+  background: rgba(232, 166, 80, 0.18);
+  color: #c88530;
+}
+
+.community-rank-row:nth-child(3) > span {
+  background: rgba(91, 142, 201, 0.18);
+  color: #3d72b0;
 }
 
 .community-action-panel {

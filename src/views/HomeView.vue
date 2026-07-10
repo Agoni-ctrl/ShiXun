@@ -1,4 +1,4 @@
-﻿﻿<script setup>
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿<script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
@@ -9,10 +9,10 @@ const user = getSession() || {}
 
 const welcomeName = computed(() => user.displayName || user.account || '游客')
 
-const capabilityChips = [
-  { label: '精选村落', path: '/knowledge' },
-  { label: '旅记分享', path: '/community' },
-  { label: '定制路线', path: '/assistant' },
+const quickLinks = [
+  { label: '精选村落', desc: '发现优质目的地', path: '/knowledge' },
+  { label: '旅记分享', desc: '看真实游记攻略', path: '/community' },
+  { label: '定制路线', desc: 'AI 智能规划行程', path: '/assistant' },
 ]
 
 const logout = () => {
@@ -26,627 +26,310 @@ const goTo = (path) => {
 </script>
 
 <template>
-  <main class="home-shell home-shell--conceptual">
-    <section class="home-concept-hero" aria-label="首页主视觉">
-      <!-- 背景装饰 -->
-      <div class="home-concept-hero__bg home-concept-hero__bg--circle-left"></div>
-      <div class="home-concept-hero__bg home-concept-hero__bg--circle-right"></div>
-      <div class="home-concept-hero__bg home-concept-hero__bg--rect-top"></div>
-      <div class="home-concept-hero__bg home-concept-hero__bg--rect-bottom"></div>
-      <div class="home-concept-hero__bg home-concept-hero__bg--triangle"></div>
-      <div class="home-concept-hero__line"></div>
+  <main class="home">
+    <AppHeader @logout="logout" />
 
-      <!-- 顶部导航 -->
-      <AppHeader @logout="logout" />
+    <section class="hero">
+      <div class="hero__ornament hero__ornament--circle"></div>
+      <div class="hero__ornament hero__ornament--ring"></div>
+      <div class="hero__ornament hero__ornament--dot hero__ornament--dot-1"></div>
+      <div class="hero__ornament hero__ornament--dot hero__ornament--dot-2"></div>
+      <div class="hero__ornament hero__ornament--dot hero__ornament--dot-3"></div>
 
-      <!-- 主体内容：左右分栏 -->
-      <div class="home-concept-grid">
-        <!-- 左侧：乡村田园插画区 -->
-        <section class="home-concept-stage" aria-hidden="true">
-          <!-- 太阳 -->
-          <div class="scene-sun"></div>
+      <div class="hero__inner">
+        <p class="hero__kicker">乡村旅行指南</p>
+        <h1 class="hero__title">
+          寻<span class="hero__title--accent">山野</span>乡居<br />
+          遇<span class="hero__title--accent2">美好</span>村落
+        </h1>
+        <p class="hero__sub">
+          甄选全国优质乡村目的地，为你定制专属旅行方案
+        </p>
+        <div class="hero__actions">
+          <button class="hero__btn" @click="goTo('/knowledge')">
+            开始探索
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+          <button class="hero__btn hero__btn--ghost" @click="goTo('/community')">
+            看看游记
+          </button>
+        </div>
 
-          <!-- 远处青山 -->
-          <div class="scene-mountain scene-mountain--far"></div>
-          <div class="scene-mountain scene-mountain--mid"></div>
-          <div class="scene-mountain scene-mountain--near"></div>
-
-          <!-- 稻田/田野 -->
-          <div class="scene-field scene-field--back"></div>
-          <div class="scene-field scene-field--front"></div>
-
-          <!-- 村落房屋 -->
-          <div class="scene-house scene-house--left">
-            <div class="scene-house__roof"></div>
-            <div class="scene-house__body"></div>
-            <div class="scene-house__door"></div>
-            <div class="scene-house__window"></div>
-          </div>
-          <div class="scene-house scene-house--right">
-            <div class="scene-house__roof"></div>
-            <div class="scene-house__body"></div>
-            <div class="scene-house__door"></div>
-            <div class="scene-house__window"></div>
-          </div>
-
-          <!-- 树木 -->
-          <div class="scene-tree scene-tree--one">
-            <div class="scene-tree__crown"></div>
-            <div class="scene-tree__trunk"></div>
-          </div>
-          <div class="scene-tree scene-tree--two">
-            <div class="scene-tree__crown"></div>
-            <div class="scene-tree__trunk"></div>
-          </div>
-          <div class="scene-tree scene-tree--three">
-            <div class="scene-tree__crown"></div>
-            <div class="scene-tree__trunk"></div>
-          </div>
-
-          <!-- 小路 -->
-          <div class="scene-path"></div>
-
-          <!-- 漫步旅人 -->
-          <div class="scene-walker">
-            <div class="scene-walker__head"></div>
-            <div class="scene-walker__body"></div>
-          </div>
-
-          <!-- 小鸟 -->
-          <div class="scene-bird scene-bird--one"></div>
-          <div class="scene-bird scene-bird--two"></div>
-        </section>
-
-        <!-- 右侧：文案与转化区 -->
-        <section class="home-concept-copy">
-          <h1>
-            <span class="line1">寻山野乡居</span>
-            <span class="line2">遇美好村落</span>
-          </h1>
-          <p class="home-concept-copy__summary">
-            甄选全国优质乡村目的地，为你定制专属旅行方案。
-          </p>
-
-          <div class="home-concept-copy__actions">
-            <button type="button" class="primary-btn home-concept-copy__primary" @click="goTo('/knowledge')">
-              开始使用 →
-            </button>
-          </div>
-
-          <div class="home-capability-row">
-            <button
-              v-for="item in capabilityChips"
-              :key="item.label"
-              type="button"
-              class="home-capability-chip"
-              @click="goTo(item.path)"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-        </section>
+        <div class="hero__links">
+          <button
+            v-for="link in quickLinks"
+            :key="link.label"
+            class="hero__link"
+            @click="goTo(link.path)"
+          >
+            <span class="hero__link-icon">
+              <svg v-if="link.label === '精选村落'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z"/>
+                <polyline points="9 21 9 12 15 12 15 21"/>
+              </svg>
+              <svg v-else-if="link.label === '旅记分享'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5V4.5A2.5 2.5 0 0 1 6.5 2H18a2.5 2.5 0 0 1 2.5 2.5v14.5"/>
+                <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H18a2.5 2.5 0 0 0 2.5-2.5"/>
+                <line x1="8" y1="7" x2="16" y2="7"/>
+                <line x1="8" y1="11" x2="16" y2="11"/>
+                <line x1="8" y1="15" x2="12" y2="15"/>
+              </svg>
+              <svg v-else-if="link.label === '定制路线'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="10" r="3"/>
+                <path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8z"/>
+                <polyline points="9 14 6 18 10 18"/>
+              </svg>
+            </span>
+            <span class="hero__link-text">
+              <strong>{{ link.label }}</strong>
+              <small>{{ link.desc }}</small>
+            </span>
+          </button>
+        </div>
       </div>
     </section>
   </main>
 </template>
 
 <style scoped>
-/* ========== 整体容器 ========== */
-.home-shell--conceptual {
-  width: min(1480px, calc(100% - 32px));
-  padding: 24px 0 72px;
+.home {
+  width: min(1200px, 100%);
+  margin: 0 auto;
+  padding: 20px 16px 80px;
+  display: grid;
+  gap: 0;
 }
 
-/* ========== Hero 主区域 ========== */
-.home-concept-hero {
+/* ========== Hero ========== */
+.hero {
   position: relative;
   overflow: hidden;
-  min-height: calc(100vh - 64px);
-  padding: 32px 48px 48px;
-  border: 1px solid rgba(220, 210, 191, 0.72);
-  border-radius: 34px;
-  background:
-    radial-gradient(circle at 50% 12%, rgba(255, 253, 249, 0.9), rgba(241, 245, 231, 0.92) 55%, rgba(235, 242, 226, 0.95) 100%);
-  box-shadow: 0 28px 62px rgba(77, 92, 58, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 520px;
+  margin-top: 40px;
+  padding: 64px 48px 72px;
+  border-radius: 28px;
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, #f5f0e8 0%, #edead5 40%, #e6e8d8 100%);
 }
 
-/* ========== 背景装饰元素 ========== */
-.home-concept-hero__bg,
-.home-concept-hero__line {
+.hero__ornament {
   position: absolute;
   pointer-events: none;
 }
 
-.home-concept-hero__bg--circle-left {
-  left: -160px;
-  top: 160px;
-  width: 380px;
-  height: 380px;
+.hero__ornament--circle {
+  left: -80px;
+  top: -60px;
+  width: 260px;
+  height: 260px;
   border-radius: 50%;
-  background: rgba(145, 170, 128, 0.16);
+  background: rgba(154, 81, 57, 0.06);
 }
 
-.home-concept-hero__bg--circle-right {
-  right: -90px;
-  top: -80px;
-  width: 430px;
-  height: 430px;
+.hero__ornament--ring {
+  right: -60px;
+  bottom: -40px;
+  width: 200px;
+  height: 200px;
   border-radius: 50%;
-  background: rgba(145, 170, 128, 0.2);
+  border: 2px solid rgba(200, 133, 48, 0.12);
 }
 
-.home-concept-hero__bg--rect-top {
-  left: 302px;
-  top: 108px;
-  width: 420px;
-  height: 210px;
-  background: rgba(145, 170, 128, 0.1);
+.hero__ornament--dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(95, 127, 75, 0.2);
 }
 
-.home-concept-hero__bg--rect-bottom {
-  left: 248px;
-  bottom: 102px;
-  width: 234px;
-  height: 240px;
-  background: rgba(145, 170, 128, 0.08);
-}
+.hero__ornament--dot-1 { right: 100px; top: 80px; width: 6px; height: 6px; }
+.hero__ornament--dot-2 { right: 160px; top: 120px; }
+.hero__ornament--dot-3 { right: 80px; top: 160px; width: 5px; height: 5px; }
 
-.home-concept-hero__bg--triangle {
-  right: 170px;
-  bottom: 70px;
-  width: 280px;
-  height: 320px;
-  background: rgba(145, 170, 128, 0.14);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-
-.home-concept-hero__line {
-  left: -2%;
-  right: -2%;
-  bottom: 250px;
-  height: 2px;
-  background: rgba(145, 170, 128, 0.2);
-  transform: rotate(-6deg);
-}
-
-/* ========== 顶部导航栏 ========== */
-.home-concept-grid {
+.hero__inner {
   position: relative;
   z-index: 1;
-}
-
-/* ========== 主体网格布局（左55% / 右45%） ========== */
-.home-concept-grid {
   display: grid;
-  grid-template-columns: 11fr 9fr;
-  gap: 48px;
-  align-items: center;
-  min-height: calc(100vh - 200px);
-  padding: 20px 40px 40px 80px;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
 }
 
-/* ========== 左侧乡村田园插画区 ========== */
-.home-concept-stage {
-  position: relative;
-  min-height: 620px;
-}
-
-/* 太阳 */
-.scene-sun {
-  position: absolute;
-  left: 80px;
-  top: 60px;
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f5d68a 0%, #e8c068 60%, rgba(232, 192, 104, 0.3) 100%);
-  box-shadow: 0 0 40px rgba(245, 214, 138, 0.5);
-}
-
-/* 远山（三层远近感） */
-.scene-mountain {
-  position: absolute;
-  bottom: 280px;
-  left: -20px;
-  right: -20px;
-  height: 180px;
-  clip-path: polygon(0% 100%, 10% 50%, 20% 70%, 32% 35%, 45% 60%, 58% 25%, 72% 55%, 85% 40%, 100% 65%, 100% 100%);
-}
-
-.scene-mountain--far {
-  background: rgba(145, 170, 128, 0.18);
-  bottom: 320px;
-  height: 140px;
-}
-
-.scene-mountain--mid {
-  background: rgba(145, 170, 128, 0.28);
-  bottom: 300px;
-  height: 160px;
-  clip-path: polygon(0% 100%, 15% 45%, 28% 65%, 42% 30%, 55% 55%, 70% 35%, 82% 58%, 100% 40%, 100% 100%);
-}
-
-.scene-mountain--near {
-  background: rgba(145, 170, 128, 0.38);
-  bottom: 260px;
-  height: 170px;
-  clip-path: polygon(0% 100%, 8% 60%, 22% 40%, 38% 70%, 52% 45%, 68% 62%, 82% 48%, 100% 58%, 100% 100%);
-}
-
-/* 田野 */
-.scene-field {
-  position: absolute;
-  left: -40px;
-  right: -40px;
-  height: 100px;
-  border-radius: 50% 50% 0 0 / 30% 30% 0 0;
-}
-
-.scene-field--back {
-  bottom: 180px;
-  background: linear-gradient(180deg, rgba(181, 197, 158, 0.5) 0%, rgba(165, 185, 140, 0.55) 100%);
-  height: 120px;
-}
-
-.scene-field--front {
-  bottom: 80px;
-  background: linear-gradient(180deg, rgba(157, 180, 130, 0.45) 0%, rgba(145, 170, 128, 0.5) 100%);
-  height: 150px;
-}
-
-/* 村落房屋 */
-.scene-house {
-  position: absolute;
-  bottom: 200px;
-  width: 110px;
-  height: 110px;
-}
-
-.scene-house--left {
-  left: 120px;
-}
-
-.scene-house--right {
-  left: 280px;
-  bottom: 180px;
-  width: 95px;
-  height: 95px;
-}
-
-.scene-house__roof {
-  position: absolute;
-  top: 0;
-  left: -10px;
-  right: -10px;
-  height: 45px;
-  background: var(--primary-deep);
-  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
-  opacity: 0.85;
-}
-
-.scene-house__body {
-  position: absolute;
-  top: 38px;
-  left: 5px;
-  right: 5px;
-  bottom: 0;
-  background: #fff8e8;
-  border: 1px solid rgba(145, 170, 128, 0.4);
-  border-radius: 2px;
-}
-
-.scene-house__door {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 22px;
-  height: 36px;
-  background: var(--primary-deep);
-  border-radius: 11px 11px 0 0;
-  opacity: 0.7;
-}
-
-.scene-house__window {
-  position: absolute;
-  top: 52px;
-  right: 12px;
-  width: 18px;
-  height: 18px;
-  background: rgba(145, 170, 128, 0.5);
-  border: 2px solid #fff8e8;
-  border-radius: 2px;
-}
-
-/* 树木 */
-.scene-tree {
-  position: absolute;
-  width: 60px;
-  height: 90px;
-}
-
-.scene-tree--one {
-  left: 50px;
-  bottom: 130px;
-}
-
-.scene-tree--two {
-  left: 400px;
-  bottom: 150px;
-  width: 50px;
-  height: 75px;
-}
-
-.scene-tree--three {
-  left: 480px;
-  bottom: 120px;
-  width: 55px;
-  height: 80px;
-}
-
-.scene-tree__crown {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 55px;
-  height: 55px;
-  background: var(--primary);
-  border-radius: 50% 50% 45% 45%;
-  opacity: 0.78;
-}
-
-.scene-tree__trunk {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 10px;
-  height: 40px;
-  background: rgba(120, 85, 55, 0.5);
-  border-radius: 2px;
-}
-
-/* 小路 */
-.scene-path {
-  position: absolute;
-  bottom: 40px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 120px;
-  height: 80px;
-  background: rgba(210, 190, 160, 0.35);
-  clip-path: polygon(35% 0%, 65% 0%, 95% 100%, 5% 100%);
-  border-radius: 4px;
-}
-
-/* 漫步旅人 */
-.scene-walker {
-  position: absolute;
-  bottom: 100px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 30px;
-  height: 60px;
-}
-
-.scene-walker__head {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #f0d1b8;
-}
-
-.scene-walker__body {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 22px;
-  height: 40px;
-  background: linear-gradient(180deg, var(--primary) 0 55%, var(--primary-deep) 55% 100%);
-  border-radius: 8px 8px 4px 4px;
-  opacity: 0.85;
-}
-
-/* 小鸟 */
-.scene-bird {
-  position: absolute;
-  width: 16px;
-  height: 6px;
-  background: transparent;
-  border-top: 2px solid var(--primary-deep);
-  border-radius: 50% 50% 0 0;
-  opacity: 0.5;
-}
-
-.scene-bird::after {
-  content: '';
-  position: absolute;
-  right: -12px;
-  top: 0;
-  width: 12px;
-  height: 5px;
-  border-top: 2px solid var(--primary-deep);
-  border-radius: 50% 50% 0 0;
-  opacity: 0.6;
-}
-
-.scene-bird--one {
-  left: 220px;
-  top: 90px;
-}
-
-.scene-bird--two {
-  left: 320px;
-  top: 130px;
-  transform: scale(0.8);
-}
-
-/* ========== 右侧文案与转化区 ========== */
-.home-concept-copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 32px 12px;
-}
-
-.home-concept-copy h1 {
-  max-width: 10ch;
-  color: var(--primary);
-  font-size: clamp(2.4rem, 3.8vw, 3.8rem);
-  font-weight: 900;
-  line-height: 1.15;
-}
-
-.home-concept-copy h1 span {
-  display: block;
-}
-
-.home-concept-copy h1 .line1,
-.home-concept-copy h1 .line2 {
-  color: var(--primary);
-}
-
-.home-concept-copy__summary {
-  max-width: 32rem;
-  margin-top: 2.5rem;
-  color: var(--primary-deep);
-  font-size: 1.05rem;
-  font-weight: 500;
-  line-height: 1.85;
-}
-
-/* CTA 按钮 */
-.home-concept-copy__actions {
-  margin-top: 2.8rem;
-}
-
-.home-concept-copy__primary {
-  min-width: 180px;
-  min-height: 54px;
-  padding: 0 2rem;
-  border-radius: 999px;
-  font-size: 1rem;
+.hero__kicker {
+  font-size: 0.82rem;
   font-weight: 700;
-}
-
-/* 能力标签入口 */
-.home-capability-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.85rem;
-  margin-top: 2.8rem;
-}
-
-.home-capability-chip {
-  min-height: 42px;
-  padding: 0.65rem 1.1rem;
-  border: 1px solid rgba(220, 210, 191, 0.68);
+  letter-spacing: 0.22em;
+  color: #9a5139;
+  padding: 0.35rem 1rem;
+  background: rgba(154, 81, 57, 0.08);
   border-radius: 999px;
-  background: rgba(255, 253, 249, 0.72);
-  color: var(--primary-deep);
+}
+
+.hero__title {
+  font-family: 'STKaiti', 'KaiTi', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: clamp(2.8rem, 5vw, 4.2rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #2c3a24;
+  letter-spacing: 0.06em;
+}
+
+.hero__title--accent {
+  color: #9a5139;
+}
+
+.hero__title--accent2 {
+  color: #c88530;
+}
+
+.hero__sub {
+  font-size: 1.05rem;
+  color: #5c6b4e;
+  max-width: 480px;
+  line-height: 1.8;
+}
+
+.hero__actions {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.hero__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 1.8rem;
+  border-radius: 999px;
   font-size: 0.95rem;
   font-weight: 700;
-  box-shadow: 0 10px 20px rgba(77, 92, 58, 0.05);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  background: #5f7f4b;
+  color: #fffdf9;
+  border: none;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 4px 16px rgba(95, 127, 75, 0.25);
 }
 
-.home-capability-chip:hover {
-  background: rgba(229, 237, 216, 0.48);
+.hero__btn:hover {
+  background: #4a6339;
   transform: translateY(-1px);
-  box-shadow: 0 14px 26px rgba(77, 92, 58, 0.08);
+  box-shadow: 0 6px 20px rgba(95, 127, 75, 0.35);
 }
 
-/* ========== 响应式适配 ========== */
-@media (max-width: 1260px) {
-  .home-concept-grid {
-    grid-template-columns: 1fr;
-    gap: 32px;
+.hero__btn--ghost {
+  background: rgba(255, 253, 249, 0.7);
+  color: #4a6339;
+  border: 1.5px solid rgba(95, 127, 75, 0.25);
+  box-shadow: none;
+}
+
+.hero__btn--ghost:hover {
+  background: rgba(255, 253, 249, 0.95);
+  border-color: rgba(95, 127, 75, 0.4);
+  box-shadow: 0 4px 16px rgba(95, 127, 75, 0.1);
+}
+
+.hero__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+
+.hero__link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 52px;
+  padding: 0.5rem 1rem;
+  border: 1px solid rgba(92, 107, 78, 0.15);
+  border-radius: 14px;
+  background: rgba(255, 253, 249, 0.65);
+  color: #2c3a24;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.hero__link:hover {
+  background: rgba(255, 253, 249, 0.95);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(95, 127, 75, 0.08);
+}
+
+.hero__link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(95, 127, 75, 0.08);
+  color: #5f7f4b;
+  flex-shrink: 0;
+}
+
+.hero__link-text {
+  display: grid;
+  gap: 0.1rem;
+  text-align: left;
+}
+
+.hero__link-text strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.hero__link-text small {
+  font-size: 0.75rem;
+  color: #7a8a6a;
+}
+
+/* ========== Responsive ========== */
+@media (max-width: 900px) {
+  .hero {
+    padding: 40px 24px 48px;
+    border-radius: 20px;
   }
 
-  .home-concept-stage {
-    min-height: 520px;
-    transform: scale(0.85);
-    transform-origin: top left;
-    order: 2;
-  }
-
-  .home-concept-copy {
-    order: 1;
-    padding: 0;
-  }
-
-  .home-concept-copy h1 {
-    max-width: none;
-  }
-
-  .home-concept-copy__summary {
-    max-width: none;
-    margin-left: auto;
-    margin-right: auto;
+  .hero__title {
+    font-size: clamp(2.2rem, 8vw, 3.2rem);
   }
 }
 
-@media (max-width: 980px) {
-  .home-shell--conceptual {
-    width: min(100% - 24px, 1480px);
-    padding: 24px 0 72px;
+@media (max-width: 540px) {
+  .home {
+    padding: 12px 12px 60px;
   }
 
-  .home-concept-hero {
-    min-height: auto;
-    padding: 28px 34px 40px;
-    border-radius: 34px;
+  .hero {
+    padding: 32px 16px 36px;
   }
 
-  .home-concept-stage {
-    min-height: 500px;
-    transform: scale(0.8);
-    transform-origin: top left;
-  }
-
-  .home-concept-copy h1 {
-    font-size: clamp(2.2rem, 8vw, 3.4rem);
-  }
-
-  .home-concept-copy__summary {
-    font-size: 0.98rem;
-  }
-}
-
-@media (max-width: 640px) {
-  .home-concept-hero {
-    padding: 18px 18px 28px;
-    border-radius: 24px;
-  }
-
-  .home-concept-stage {
-    min-height: 360px;
-    transform: scale(0.55);
-  }
-
-  .home-capability-row {
+  .hero__links {
+    flex-direction: column;
     width: 100%;
-    align-items: stretch;
   }
 
-  .home-capability-chip,
-  .home-concept-copy__primary {
+  .hero__link {
     width: 100%;
     justify-content: center;
   }
 
-  .home-concept-copy h1 {
-    font-size: clamp(2rem, 9vw, 3.2rem);
+  .hero__actions {
+    flex-direction: column;
+    width: 100%;
   }
 
-  .home-concept-copy__summary {
-    font-size: 0.95rem;
+  .hero__btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 </style>
