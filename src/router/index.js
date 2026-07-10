@@ -3,6 +3,7 @@ import AssistantView from '../views/AssistantView.vue'
 import HomeView from '../views/HomeView.vue'
 import KnowledgeView from '../views/KnowledgeView.vue'
 import LoginView from '../views/LoginView.vue'
+import ProfileView from '../views/ProfileView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -33,6 +34,12 @@ const router = createRouter({
       path: '/assistant',
       name: 'assistant',
       component: AssistantView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: ProfileView,
       meta: { requiresAuth: true },
     },
   ],
