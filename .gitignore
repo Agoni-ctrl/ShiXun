@@ -17,9 +17,6 @@ coverage
 .env.*
 !.env.example
 .venv/
-# Legacy SQLite files are kept only as local migration backups.
-data/*.db
-data/*.db-*
 __pycache__/
 *.py[cod]
 
