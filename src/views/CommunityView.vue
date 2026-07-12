@@ -34,8 +34,9 @@ const toneLabelMap = {
   berry: '晚霞',
 }
 const getStableCover = (post, index = 0) => {
-  const fallbackCover = categoryCoverMap[post.category] || scenicImages[index % scenicImages.length]
-  return scenicImages.includes(post.cover) ? post.cover : fallbackCover
+  if (scenicImages.includes(post.cover)) return post.cover
+  if (post.cover) return post.cover
+  return categoryCoverMap[post.category] || scenicImages[index % scenicImages.length]
 }
 
 const handleImageError = (event, post, index = 0) => {
@@ -194,6 +195,8 @@ const searchKeyword = ref('')
 const newPostTitle = ref('')
 const newPostContent = ref('')
 const newPostCategory = ref('乡村趣事')
+const newPostImages = ref([])
+const MAX_IMAGES = 6
 const composerNotice = ref('')
 const sharePulseId = ref(null)
 const expandedCommentId = ref(null)
@@ -331,6 +334,51 @@ const removeComment = (postId, commentId) => {
   persistPosts()
 }
 
+const handleImageSelect = (event) => {
+  const files = Array.from(event.target.files)
+  if (!files.length) return
+
+  const remaining = MAX_IMAGES - newPostImages.value.length
+  if (remaining <= 0) {
+    composerNotice.value = `最多只能上传 ${MAX_IMAGES} 张图片。`
+    event.target.value = ''
+    return
+  }
+
+  const selectedFiles = files.slice(0, remaining)
+  let loadedCount = 0
+
+  selectedFiles.forEach((file) => {
+    if (!file.type.startsWith('image/')) {
+      composerNotice.value = '只支持上传图片文件。'
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      composerNotice.value = '单张图片不能超过 5MB。'
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      newPostImages.value.push(e.target.result)
+      loadedCount++
+      if (loadedCount === selectedFiles.length) {
+        composerNotice.value = `已选择 ${newPostImages.value.length} 张图片。`
+      }
+    }
+    reader.readAsDataURL(file)
+  })
+
+  event.target.value = ''
+}
+
+const removeImage = (index) => {
+  newPostImages.value.splice(index, 1)
+  composerNotice.value = newPostImages.value.length
+    ? `已选择 ${newPostImages.value.length} 张图片。`
+    : ''
+}
+
 const submitPost = () => {
   const title = newPostTitle.value.trim()
   const content = newPostContent.value.trim()
@@ -350,6 +398,7 @@ const submitPost = () => {
       location: '乡野社区',
       category,
       excerpt: content,
+      images: [...newPostImages.value],
       likes: 0,
       favorites: 0,
       shares: 0,
@@ -359,7 +408,7 @@ const submitPost = () => {
       time: '刚刚',
       featured: false,
       tags: [category, '用户分享'],
-      cover: categoryCoverMap[category],
+      cover: newPostImages.value.length ? newPostImages.value[0] : categoryCoverMap[category],
       tone: categoryToneMap[category],
     }),
   )
@@ -367,6 +416,7 @@ const submitPost = () => {
   newPostTitle.value = ''
   newPostContent.value = ''
   newPostCategory.value = '乡村趣事'
+  newPostImages.value = []
   composerNotice.value = '发布成功，已进入内容流顶部。'
   activeCategory.value = '全部'
   persistPosts()
@@ -577,6 +627,28 @@ const logout = () => {
             <option v-for="item in categoryOptions.slice(1)" :key="item" :value="item">{{ item }}</option>
           </select>
           <textarea v-model="newPostContent" class="community-textarea" rows="4" placeholder="写清路线、时间或体验。"></textarea>
+
+          <div class="community-image-upload">
+            <label class="community-image-upload__btn">
+              <span>+</span> 添加图片
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                class="community-image-upload__input"
+                @change="handleImageSelect"
+              />
+            </label>
+            <span class="community-image-upload__hint">最多 {{ MAX_IMAGES }} 张，单张不超过 5MB</span>
+          </div>
+
+          <div v-if="newPostImages.length" class="community-image-preview">
+            <div v-for="(img, idx) in newPostImages" :key="idx" class="community-image-preview__item">
+              <img :src="img" alt="预览图片" />
+              <button type="button" class="community-image-preview__remove" @click="removeImage(idx)">✕</button>
+            </div>
+          </div>
+
           <p :class="['community-notice', { 'community-notice--active': composerNotice }]">
             {{ composerNotice || `${userName}，分享一条真实体验。` }}
           </p>
@@ -1196,6 +1268,128 @@ const logout = () => {
 
 .community-notice--active {
   color: var(--primary-deep);
+}
+
+.community-image-upload {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.community-image-upload__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border: 1px dashed rgba(95, 127, 75, 0.42);
+  border-radius: 999px;
+  color: var(--primary-deep);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.community-image-upload__btn:hover {
+  background: rgba(95, 127, 75, 0.08);
+  border-color: rgba(95, 127, 75, 0.6);
+}
+
+.community-image-upload__btn span {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.community-image-upload__input {
+  display: none;
+}
+
+.community-image-upload__hint {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.community-image-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 16px;
+  background: rgba(241, 245, 231, 0.42);
+}
+
+.community-image-preview__item {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(229, 237, 216, 0.6);
+}
+
+.community-image-preview__item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.community-image-preview__remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.72rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.community-image-preview__remove:hover {
+  background: rgba(224, 112, 128, 0.85);
+}
+
+.community-news-item__images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.7rem;
+  position: relative;
+}
+
+.community-news-item__images img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: rgba(241, 245, 231, 0.6);
+  display: block;
+}
+
+.community-news-item__images-more {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 28px;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 @media (max-width: 1100px) {
