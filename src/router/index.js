@@ -6,7 +6,7 @@ import KnowledgeView from '../views/KnowledgeView.vue'
 import LoginView from '../views/LoginView.vue'
 import AdminDashboardView from '../views/AdminDashboardView.vue'
 import ProfileView from '../views/ProfileView.vue'
-import { getDefaultRedirect, getSession } from '../utils/auth'
+import { getDefaultRedirect, validateSession } from '../utils/auth'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -60,8 +60,8 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
-  const session = getSession()
+router.beforeEach(async (to) => {
+  const session = await validateSession()
   const isAuthenticated = Boolean(session)
 
   if (to.meta.requiresAuth && !isAuthenticated) {

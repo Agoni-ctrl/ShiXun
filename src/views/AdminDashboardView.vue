@@ -1,17 +1,24 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { clearSession, createAccount, deleteAccount, getAccounts, getSession, updateAccount } from '../utils/auth'
+import {
+  clearSession,
+  createAccount,
+  deleteAccount,
+  fetchAccounts,
+  fetchAccountStats,
+  getSession,
+  updateAccount,
+  updateStoredSession,
+} from '../utils/auth'
 
 const router = useRouter()
 
 const COMMUNITY_STORAGE_KEY = 'rural_tour_community_posts'
-const CHAT_HISTORY_KEY = 'rural_tour_chat_history'
 
 const adminSession = getSession() || {}
-const accounts = ref(getAccounts())
+const accounts = ref([])
 const communityPosts = JSON.parse(localStorage.getItem(COMMUNITY_STORAGE_KEY) || '[]')
-const chatHistory = JSON.parse(localStorage.getItem(CHAT_HISTORY_KEY) || '[]')
 
 const activeSection = ref('dashboard')
 const accountMode = ref('create')
@@ -19,6 +26,26 @@ const accountFeedback = ref('')
 const accountError = ref('')
 const accountSearch = ref('')
 const accountRoleFilter = ref('all')
+const accountDialogOpen = ref(false)
+const accountLoading = ref(false)
+const accountSubmitting = ref(false)
+const accountStats = reactive({
+  total: 0,
+  users: 0,
+  admins: 0,
+  activeSessions: 0,
+  loginsToday: 0,
+  totalLogins: 0,
+})
+const deleteDialog = reactive({
+  open: false,
+  type: 'danger',
+  title: '',
+  message: '',
+  confirmText: '确认删除',
+  cancelText: '取消',
+  account: null,
+})
 const accountForm = reactive({
   id: '',
   account: '',
@@ -37,18 +64,10 @@ const navItems = [
 const adminName = computed(() => adminSession.displayName || adminSession.account || '平台管理员')
 const adminAccount = computed(() => adminSession.account || 'admin01')
 const allPosts = computed(() => [...communityPosts])
-const userAccounts = computed(() => accounts.value.filter((item) => item.role === 'user'))
-const adminAccounts = computed(() => accounts.value.filter((item) => item.role === 'admin'))
-const latestAccounts = computed(() => [...accounts.value].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)))
-const filteredAccounts = computed(() => {
-  const keyword = accountSearch.value.trim().toLowerCase()
-
-  return latestAccounts.value.filter((item) => {
-    const matchesRole = accountRoleFilter.value === 'all' || item.role === accountRoleFilter.value
-    const haystack = `${item.account} ${item.displayName || ''} ${roleLabel(item.role)}`.toLowerCase()
-    return matchesRole && (!keyword || haystack.includes(keyword))
-  })
-})
+const latestAccounts = computed(() =>
+  [...accounts.value].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)),
+)
+const filteredAccounts = computed(() => latestAccounts.value)
 const latestUsers = computed(() => latestAccounts.value.filter((item) => item.role === 'user').slice(0, 6))
 const hotPosts = computed(() => [...allPosts.value].sort((a, b) => (b.likes || 0) - (a.likes || 0)).slice(0, 6))
 const latestPosts = computed(() => [...allPosts.value].slice(0, 8))
@@ -74,8 +93,8 @@ const recommendationRows = computed(() => {
 })
 
 const dashboardCards = computed(() => [
-  { label: '用户总数', value: `${userAccounts.value.length}`, note: '前台访问账号', accent: 'sky' },
-  { label: '管理员账号', value: `${adminAccounts.value.length}`, note: '后台可登录角色', accent: 'leaf' },
+  { label: '用户总数', value: `${accountStats.users}`, note: '前台访问账号', accent: 'sky' },
+  { label: '管理员账号', value: `${accountStats.admins}`, note: '后台可登录角色', accent: 'leaf' },
   { label: '推荐内容', value: `${recommendationRows.value.length}`, note: '当前推荐位样本', accent: 'amber' },
   { label: '社区帖子', value: `${allPosts.value.length}`, note: '来自乡野社区', accent: 'coral' },
 ])
@@ -102,13 +121,6 @@ const dashboardPanels = computed(() => [
     })),
   },
 ])
-
-const accountStats = computed(() => ({
-  total: accounts.value.length,
-  users: userAccounts.value.length,
-  admins: adminAccounts.value.length,
-  chats: chatHistory.length,
-}))
 
 const communityStats = computed(() => ({
   posts: allPosts.value.length,
@@ -146,8 +158,38 @@ const switchSection = (key) => {
   activeSection.value = key
 }
 
-const refreshAccounts = () => {
-  accounts.value = getAccounts()
+let accountRequestId = 0
+let accountSearchTimer = null
+
+const refreshAccounts = async () => {
+  const requestId = ++accountRequestId
+  accountLoading.value = true
+  try {
+    const result = await fetchAccounts({
+      search: accountSearch.value,
+      role: accountRoleFilter.value,
+    })
+    if (requestId === accountRequestId) {
+      accounts.value = result
+      accountError.value = ''
+    }
+  } catch (error) {
+    if (requestId === accountRequestId) {
+      accountError.value = error.message || '账号列表加载失败。'
+    }
+  } finally {
+    if (requestId === accountRequestId) {
+      accountLoading.value = false
+    }
+  }
+}
+
+const refreshAccountStats = async () => {
+  try {
+    Object.assign(accountStats, await fetchAccountStats())
+  } catch (error) {
+    accountError.value = error.message || '统计数据加载失败。'
+  }
 }
 
 const resetAccountForm = () => {
@@ -161,6 +203,16 @@ const resetAccountForm = () => {
   accountError.value = ''
 }
 
+const openCreateAccountDialog = () => {
+  resetAccountForm()
+  accountDialogOpen.value = true
+}
+
+const closeAccountDialog = () => {
+  accountDialogOpen.value = false
+  resetAccountForm()
+}
+
 const editAccount = (item) => {
   accountMode.value = 'edit'
   accountForm.id = item.id
@@ -170,9 +222,33 @@ const editAccount = (item) => {
   accountForm.role = item.role
   accountFeedback.value = ''
   accountError.value = ''
+  accountDialogOpen.value = true
 }
 
-const submitAccount = () => {
+const closeDeleteDialog = () => {
+  deleteDialog.open = false
+  deleteDialog.type = 'danger'
+  deleteDialog.title = ''
+  deleteDialog.message = ''
+  deleteDialog.confirmText = '确认删除'
+  deleteDialog.cancelText = '取消'
+  deleteDialog.account = null
+}
+
+const getDeleteBlockedMessage = (item) => {
+  if (item.id === adminSession.id) {
+    return '当前登录的管理员账号不能直接删除，请先切换到其他管理员账号后再操作。'
+  }
+
+  if (item.role === 'admin' && accountStats.admins <= 1) {
+    return '至少需要保留一个管理员账号，请先新增其他管理员后再删除该账号。'
+  }
+
+  return ''
+}
+
+const submitAccount = async () => {
+  if (accountSubmitting.value) return
   const payload = {
     account: accountForm.account,
     password: accountForm.password,
@@ -186,8 +262,11 @@ const submitAccount = () => {
     return
   }
 
-  const result =
+  accountSubmitting.value = true
+  const result = await (
     accountMode.value === 'edit' ? updateAccount(accountForm.id, payload) : createAccount(payload)
+  )
+  accountSubmitting.value = false
 
   if (!result.ok) {
     accountError.value = result.message
@@ -199,47 +278,79 @@ const submitAccount = () => {
     adminSession.account = result.account.account
     adminSession.displayName = result.account.displayName
     adminSession.role = result.account.role
+    updateStoredSession(result.account)
   }
 
-  refreshAccounts()
-  accountFeedback.value = result.message
-  accountError.value = ''
+  await Promise.all([refreshAccounts(), refreshAccountStats()])
+  accountDialogOpen.value = false
   resetAccountForm()
   accountFeedback.value = result.message
+  accountError.value = ''
 }
 
 const removeAccount = (item) => {
-  if (item.id === adminSession.id) {
-    accountError.value = '当前登录的管理员账号不能直接删除。'
-    accountFeedback.value = ''
+  const blockedMessage = getDeleteBlockedMessage(item)
+
+  accountError.value = ''
+  accountFeedback.value = ''
+  deleteDialog.open = true
+  deleteDialog.type = blockedMessage ? 'notice' : 'danger'
+  deleteDialog.title = blockedMessage ? '无法删除账号' : '确认删除账号'
+  deleteDialog.message =
+    blockedMessage || '删除后该账号将无法继续登录，账号资料会从数据库中移除，历史登录记录仍用于安全审计。'
+  deleteDialog.confirmText = blockedMessage ? '知道了' : '确认删除'
+  deleteDialog.cancelText = blockedMessage ? '' : '取消'
+  deleteDialog.account = item
+}
+
+const confirmDeleteAccount = async () => {
+  const target = deleteDialog.account
+
+  if (!target || deleteDialog.type !== 'danger') {
+    closeDeleteDialog()
     return
   }
 
-  if (!window.confirm(`确认删除账号「${item.account}」吗？删除后该账号不能继续登录。`)) {
-    return
-  }
-
-  const result = deleteAccount(item.id)
+  const result = await deleteAccount(target.id)
 
   if (!result.ok) {
+    deleteDialog.type = 'notice'
+    deleteDialog.title = '删除失败'
+    deleteDialog.message = result.message
+    deleteDialog.confirmText = '知道了'
+    deleteDialog.cancelText = ''
     accountError.value = result.message
     accountFeedback.value = ''
     return
   }
 
-  refreshAccounts()
-  accountFeedback.value = result.message
-  accountError.value = ''
-
-  if (accountForm.id === item.id) {
+  if (accountForm.id === target.id) {
     resetAccountForm()
   }
+
+  await Promise.all([refreshAccounts(), refreshAccountStats()])
+  accountFeedback.value = result.message
+  accountError.value = ''
+  closeDeleteDialog()
 }
 
 const logout = () => {
   clearSession()
   router.push('/login')
 }
+
+watch([accountSearch, accountRoleFilter], () => {
+  window.clearTimeout(accountSearchTimer)
+  accountSearchTimer = window.setTimeout(refreshAccounts, 250)
+})
+
+onMounted(() => {
+  Promise.all([refreshAccounts(), refreshAccountStats()])
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(accountSearchTimer)
+})
 </script>
 
 <template>
@@ -364,72 +475,26 @@ const logout = () => {
               </div>
             </article>
             <article class="admin-metric-card admin-metric-card--chat">
-              <span class="admin-metric-card__icon">AI</span>
+              <span class="admin-metric-card__icon">会</span>
               <div>
-                <strong>{{ accountStats.chats }}</strong>
-                <span>AI 会话</span>
-                <small>问答历史记录</small>
+                <strong>{{ accountStats.activeSessions }}</strong>
+                <span>活跃会话</span>
+                <small>今日成功登录 {{ accountStats.loginsToday }} 次</small>
               </div>
             </article>
           </section>
 
           <section class="admin-panel-grid admin-panel-grid--users">
-            <article class="admin-surface-panel admin-account-form-panel">
-              <header class="admin-surface-panel__head admin-account-form-panel__head">
-                <div>
-                  <strong>{{ modeLabel }}</strong>
-                  <span>{{ accountMode === 'edit' ? '留空密码表示不修改密码' : '创建后账号可立即用于登录' }}</span>
-                </div>
-                <i>{{ accountMode === 'edit' ? 'EDIT' : 'NEW' }}</i>
-              </header>
-
-              <form class="admin-account-form" @submit.prevent="submitAccount">
-                <label class="admin-account-field">
-                  <span>账号</span>
-                  <input v-model.trim="accountForm.account" type="text" placeholder="例如 traveler02" />
-                </label>
-
-                <label class="admin-account-field">
-                  <span>昵称</span>
-                  <input v-model.trim="accountForm.displayName" type="text" placeholder="例如 乡野体验官" />
-                </label>
-
-                <label class="admin-account-field">
-                  <span>{{ accountMode === 'edit' ? '新密码' : '密码' }}</span>
-                  <input
-                    v-model.trim="accountForm.password"
-                    type="password"
-                    :placeholder="accountMode === 'edit' ? '不修改可留空' : '至少 6 位'"
-                  />
-                </label>
-
-                <label class="admin-account-field">
-                  <span>角色</span>
-                  <select v-model="accountForm.role">
-                    <option value="user">用户</option>
-                    <option value="admin">管理员</option>
-                  </select>
-                </label>
-
-                <p v-if="accountError" class="admin-account-message admin-account-message--error">{{ accountError }}</p>
-                <p v-else-if="accountFeedback" class="admin-account-message admin-account-message--success">{{ accountFeedback }}</p>
-
-                <div class="admin-account-form__actions">
-                  <button type="submit" class="primary-btn">
-                    {{ accountMode === 'edit' ? '保存修改' : '新增账号' }}
-                  </button>
-                  <button type="button" class="ghost-btn" @click="resetAccountForm">重置</button>
-                </div>
-              </form>
-            </article>
-
             <article class="admin-surface-panel admin-surface-panel--wide">
-              <header class="admin-surface-panel__head admin-surface-panel__head--stack">
+              <header class="admin-surface-panel__head admin-surface-panel__head--stack admin-account-list-head">
                 <div>
                   <strong>账号列表</strong>
                   <span>支持查询、新增、编辑和删除，当前共 {{ filteredAccounts.length }} 条结果</span>
                 </div>
               </header>
+
+              <p v-if="accountError" class="admin-account-message admin-account-message--error">{{ accountError }}</p>
+              <p v-else-if="accountFeedback" class="admin-account-message admin-account-message--success">{{ accountFeedback }}</p>
 
               <div class="admin-account-toolbar">
                 <div class="admin-account-tools">
@@ -444,6 +509,10 @@ const logout = () => {
                       <option value="admin">管理员</option>
                     </select>
                   </label>
+                  <button type="button" class="admin-add-account-btn" @click="openCreateAccountDialog">
+                    <span aria-hidden="true">+</span>
+                    新增账号
+                  </button>
                 </div>
               </div>
 
@@ -472,10 +541,11 @@ const logout = () => {
                   <span>{{ formatDate(item.createdAt) }}</span>
                   <span class="admin-row-actions">
                     <button type="button" @click="editAccount(item)">编辑</button>
-                    <button type="button" class="admin-row-actions__danger" @click="removeAccount(item)">删除</button>
+                    <button type="button" class="admin-row-actions__danger" @click.stop="removeAccount(item)">删除</button>
                   </span>
                 </div>
-                <div v-if="!filteredAccounts.length" class="admin-table-grid__empty">暂无匹配账号</div>
+                <div v-if="accountLoading" class="admin-table-grid__empty">正在加载账号...</div>
+                <div v-else-if="!filteredAccounts.length" class="admin-table-grid__empty">暂无匹配账号</div>
               </div>
             </article>
           </section>
@@ -592,6 +662,115 @@ const logout = () => {
       </div>
     </section>
   </main>
+
+  <Teleport to="body">
+    <div v-if="accountDialogOpen" class="admin-dialog-backdrop" @click.self="closeAccountDialog">
+      <section class="admin-account-dialog" role="dialog" aria-modal="true" :aria-label="modeLabel">
+        <button type="button" class="admin-delete-dialog__close" aria-label="关闭弹窗" @click="closeAccountDialog">
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-account-dialog__head">
+          <div>
+            <strong>{{ modeLabel }}</strong>
+            <span>{{ accountMode === 'edit' ? '留空密码表示不修改密码' : '创建后账号可立即用于登录' }}</span>
+          </div>
+          <i>{{ accountMode === 'edit' ? 'EDIT' : 'NEW' }}</i>
+        </header>
+
+        <form class="admin-account-form" @submit.prevent="submitAccount">
+          <label class="admin-account-field">
+            <span>账号</span>
+            <input v-model.trim="accountForm.account" type="text" placeholder="例如 traveler02" />
+          </label>
+
+          <label class="admin-account-field">
+            <span>昵称</span>
+            <input v-model.trim="accountForm.displayName" type="text" placeholder="例如 乡野体验官" />
+          </label>
+
+          <label class="admin-account-field">
+            <span>{{ accountMode === 'edit' ? '新密码' : '密码' }}</span>
+            <input
+              v-model.trim="accountForm.password"
+              type="password"
+              :placeholder="accountMode === 'edit' ? '不修改可留空' : '至少 6 位'"
+            />
+          </label>
+
+          <label class="admin-account-field">
+            <span>角色</span>
+            <select v-model="accountForm.role">
+              <option value="user">用户</option>
+              <option value="admin">管理员</option>
+            </select>
+          </label>
+
+          <p v-if="accountError" class="admin-account-message admin-account-message--error">{{ accountError }}</p>
+
+          <div class="admin-account-form__actions">
+            <button type="submit" class="primary-btn" :disabled="accountSubmitting">
+              {{ accountSubmitting ? '提交中...' : accountMode === 'edit' ? '保存修改' : '新增账号' }}
+            </button>
+            <button type="button" class="ghost-btn" @click="closeAccountDialog">取消</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div v-if="deleteDialog.open" class="admin-dialog-backdrop" @click.self="closeDeleteDialog">
+      <section class="admin-delete-dialog" role="dialog" aria-modal="true" :aria-label="deleteDialog.title">
+        <button type="button" class="admin-delete-dialog__close" aria-label="关闭弹窗" @click="closeDeleteDialog">
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-delete-dialog__head">
+          <span :class="['admin-delete-dialog__mark', `admin-delete-dialog__mark--${deleteDialog.type}`]">
+            {{ deleteDialog.type === 'danger' ? '删' : '!' }}
+          </span>
+          <div>
+            <strong>{{ deleteDialog.title }}</strong>
+            <p>{{ deleteDialog.message }}</p>
+          </div>
+        </header>
+
+        <div v-if="deleteDialog.account" class="admin-delete-dialog__account">
+          <span>
+            <small>账号</small>
+            <b>{{ deleteDialog.account.account }}</b>
+          </span>
+          <span>
+            <small>昵称</small>
+            <b>{{ deleteDialog.account.displayName || deleteDialog.account.account }}</b>
+          </span>
+          <span>
+            <small>角色</small>
+            <b>{{ roleLabel(deleteDialog.account.role) }}</b>
+          </span>
+        </div>
+
+        <footer class="admin-delete-dialog__actions">
+          <button
+            v-if="deleteDialog.cancelText"
+            type="button"
+            class="ghost-btn"
+            @click="closeDeleteDialog"
+          >
+            {{ deleteDialog.cancelText }}
+          </button>
+          <button
+            type="button"
+            :class="deleteDialog.type === 'danger' ? 'admin-delete-dialog__danger-btn' : 'primary-btn'"
+            @click="confirmDeleteAccount"
+          >
+            {{ deleteDialog.confirmText }}
+          </button>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -882,7 +1061,7 @@ const logout = () => {
 }
 
 .admin-panel-grid--users {
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: 1fr;
   align-items: start;
 }
 
@@ -905,6 +1084,10 @@ const logout = () => {
 .admin-surface-panel__head--stack {
   align-items: flex-start;
   margin-bottom: 0.85rem;
+}
+
+.admin-account-list-head {
+  align-items: center;
 }
 
 .admin-account-metrics .admin-metric-card {
@@ -1007,23 +1190,27 @@ const logout = () => {
 }
 
 .admin-account-form-panel__head > div,
+.admin-account-dialog__head > div,
 .admin-surface-panel__head--stack > div {
   display: grid;
   gap: 0.28rem;
 }
 
 .admin-account-form-panel__head strong,
+.admin-account-dialog__head strong,
 .admin-surface-panel__head--stack strong {
   line-height: 1.2;
 }
 
 .admin-account-form-panel__head span,
+.admin-account-dialog__head span,
 .admin-surface-panel__head--stack span {
   display: block;
   line-height: 1.55;
 }
 
-.admin-account-form-panel__head i {
+.admin-account-form-panel__head i,
+.admin-account-dialog__head i {
   display: inline-flex;
   min-height: 32px;
   padding: 0.2rem 0.7rem;
@@ -1034,6 +1221,36 @@ const logout = () => {
   font-style: normal;
   font-weight: 900;
   letter-spacing: 0.08em;
+}
+
+.admin-add-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-height: 56px;
+  height: 56px;
+  padding: 0 1.2rem;
+  border-radius: 18px;
+  background: var(--primary);
+  color: #fffdf9;
+  font-size: 1.05rem;
+  font-weight: 900;
+  box-shadow: 0 10px 18px rgba(95, 127, 75, 0.18);
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.admin-add-account-btn:hover {
+  transform: translateY(-1px);
+  background: var(--primary-deep);
+}
+
+.admin-add-account-btn span {
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 .admin-account-form {
@@ -1142,8 +1359,8 @@ const logout = () => {
 
 .admin-account-toolbar {
   display: flex;
-  justify-content: flex-end;
-  margin: 0 0 0.95rem;
+  justify-content: flex-start;
+  margin: 0.25rem 0 0.95rem;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1152,10 +1369,10 @@ const logout = () => {
 
 .admin-account-tools {
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) 180px;
+  grid-template-columns: minmax(0, 1fr) 180px 150px;
   align-items: center;
   gap: 0.8rem;
-  width: min(100%, 620px);
+  width: 100%;
 }
 
 .admin-account-tools label {
@@ -1438,6 +1655,182 @@ const logout = () => {
   border-top: 1px solid rgba(220, 210, 191, 0.5);
 }
 
+.admin-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(32, 51, 40, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+.admin-account-dialog {
+  position: relative;
+  display: grid;
+  gap: 1.05rem;
+  width: min(460px, 100%);
+  padding: 1.3rem;
+  border: 1px solid rgba(220, 210, 191, 0.9);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 249, 0.98), rgba(248, 250, 242, 0.96)),
+    linear-gradient(135deg, rgba(229, 237, 216, 0.42), transparent 46%);
+  box-shadow: 0 28px 70px rgba(32, 51, 40, 0.22);
+}
+
+.admin-account-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-right: 2.4rem;
+}
+
+.admin-account-dialog__head strong {
+  color: var(--title);
+  font-size: 1.35rem;
+  font-weight: 900;
+}
+
+.admin-delete-dialog {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+  width: min(520px, 100%);
+  padding: 1.3rem;
+  border: 1px solid rgba(220, 210, 191, 0.9);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 253, 249, 0.98), rgba(248, 250, 242, 0.96)),
+    linear-gradient(135deg, rgba(229, 237, 216, 0.42), transparent 46%);
+  box-shadow: 0 28px 70px rgba(32, 51, 40, 0.22);
+}
+
+.admin-delete-dialog__close {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(229, 237, 216, 0.72);
+  color: var(--primary-deep);
+  font-size: 1.1rem;
+  font-weight: 900;
+}
+
+.admin-delete-dialog__head {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 0.9rem;
+  padding-right: 2.4rem;
+}
+
+.admin-delete-dialog__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  font-weight: 900;
+}
+
+.admin-delete-dialog__mark--danger {
+  background: rgba(182, 94, 79, 0.12);
+  color: #b65e4f;
+}
+
+.admin-delete-dialog__mark--notice {
+  background: rgba(232, 168, 62, 0.16);
+  color: #98681f;
+}
+
+.admin-delete-dialog__head strong {
+  display: block;
+  color: var(--title);
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.admin-delete-dialog__head p {
+  margin-top: 0.35rem;
+  color: var(--text-soft);
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.admin-delete-dialog__account {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(220, 210, 191, 0.72);
+  border-radius: 18px;
+  background: rgba(255, 253, 249, 0.72);
+}
+
+.admin-delete-dialog__account span {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.admin-delete-dialog__account small {
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.admin-delete-dialog__account b {
+  overflow: hidden;
+  color: var(--title);
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-delete-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.admin-delete-dialog__actions .ghost-btn,
+.admin-delete-dialog__actions .primary-btn,
+.admin-delete-dialog__danger-btn {
+  min-width: 116px;
+  min-height: 48px;
+  border-radius: 999px;
+  font-weight: 900;
+}
+
+.admin-delete-dialog__danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 1.4rem;
+  background: #b65e4f;
+  color: #fffdf9;
+  box-shadow: 0 12px 24px rgba(182, 94, 79, 0.22);
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.admin-delete-dialog__danger-btn:hover {
+  transform: translateY(-1px);
+  background: #9f4e42;
+}
+
 .admin-post-brief {
   grid-template-columns: 1fr;
   justify-items: start;
@@ -1537,9 +1930,44 @@ const logout = () => {
     align-items: stretch;
   }
 
+  .admin-account-list-head {
+    gap: 0.8rem;
+  }
+
+  .admin-account-tools .admin-add-account-btn {
+    width: 100%;
+  }
+
   .admin-table-grid--accounts .admin-table-grid__head,
   .admin-table-grid--accounts .admin-table-grid__row {
     min-width: 920px;
+  }
+
+  .admin-account-dialog {
+    padding: 1.1rem;
+  }
+
+  .admin-account-dialog__head {
+    align-items: flex-start;
+  }
+
+  .admin-delete-dialog {
+    padding: 1.1rem;
+  }
+
+  .admin-delete-dialog__head,
+  .admin-delete-dialog__account {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-delete-dialog__actions {
+    flex-direction: column-reverse;
+  }
+
+  .admin-delete-dialog__actions .ghost-btn,
+  .admin-delete-dialog__actions .primary-btn,
+  .admin-delete-dialog__danger-btn {
+    width: 100%;
   }
 
   .admin-list-table__row,

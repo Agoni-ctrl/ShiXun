@@ -1,25 +1,8 @@
-﻿export const ACCOUNT_STORAGE_KEY = 'rural-tour-accounts'
 export const SESSION_STORAGE_KEY = 'rural-tour-session'
+export const SESSION_TOKEN_STORAGE_KEY = 'rural-tour-session-token'
 export const LEGACY_USER_STORAGE_KEY = 'rural-tour-user'
 
-const seedAccounts = [
-  {
-    id: 'seed-user-1',
-    account: 'traveler01',
-    password: '123456',
-    role: 'user',
-    displayName: '乡野旅人',
-    createdAt: Date.now(),
-  },
-  {
-    id: 'seed-admin-1',
-    account: 'admin01',
-    password: '123456',
-    role: 'admin',
-    displayName: '平台管理员',
-    createdAt: Date.now(),
-  },
-]
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 const safeParse = (value, fallback) => {
   try {
@@ -34,250 +17,154 @@ const writeStorage = (key, value) => {
   localStorage.setItem(key, JSON.stringify(value))
 }
 
-const normalizeAccount = (account) => account.trim().toLowerCase()
-const normalizeRole = (role) => (role === 'admin' ? 'admin' : 'user')
-
-const createAccountId = (role) => `${role}-${Date.now()}-${Math.floor(Math.random() * 10000)}`
-
-const persistAccounts = (accounts) => {
-  writeStorage(ACCOUNT_STORAGE_KEY, accounts)
-  return accounts
+const removeStoredSession = () => {
+  localStorage.removeItem(SESSION_STORAGE_KEY)
+  localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY)
+  localStorage.removeItem(LEGACY_USER_STORAGE_KEY)
 }
 
-const validateAccountPayload = ({ account, password = '', role }, accounts, currentId = '', requirePassword = true) => {
-  const trimmedAccount = account.trim()
-  const trimmedPassword = password.trim()
-  const normalizedRole = normalizeRole(role)
+const getToken = () => localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) || ''
 
-  if (!trimmedAccount || (requirePassword && !trimmedPassword)) {
-    return { ok: false, message: '请先填写完整账号和密码。' }
+const apiRequest = async (path, options = {}) => {
+  const headers = new Headers(options.headers || {})
+  const token = options.token ?? getToken()
+
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
   }
 
-  if (trimmedAccount.length < 3) {
-    return { ok: false, message: '账号至少 3 个字符。' }
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers })
+  } catch {
+    throw new Error('无法连接后端服务，请确认服务已启动。')
   }
 
-  if (trimmedPassword && trimmedPassword.length < 6) {
-    return { ok: false, message: '密码至少 6 位。' }
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    if (response.status === 401 && path !== '/auth/login') {
+      removeStoredSession()
+    }
+    throw new Error(result.message || `请求失败（${response.status}）`)
   }
-
-  const normalized = normalizeAccount(trimmedAccount)
-  const duplicated = accounts.some(
-    (item) => item.id !== currentId && item.role === normalizedRole && normalizeAccount(item.account) === normalized,
-  )
-
-  if (duplicated) {
-    return { ok: false, message: `${normalizedRole === 'admin' ? '管理员' : '用户'}账号已存在。` }
-  }
-
-  return {
-    ok: true,
-    account: trimmedAccount,
-    password: trimmedPassword,
-    role: normalizedRole,
-  }
+  return result
 }
 
-export const getAccounts = () => {
-  const stored = safeParse(localStorage.getItem(ACCOUNT_STORAGE_KEY), [])
-  const list = Array.isArray(stored) ? stored : []
-
-  if (!list.length) {
-    writeStorage(ACCOUNT_STORAGE_KEY, seedAccounts)
-    return [...seedAccounts]
-  }
-
-  const missingSeeds = seedAccounts.filter(
-    (seed) => !list.some((item) => item.account === seed.account && item.role === seed.role),
-  )
-
-  if (missingSeeds.length) {
-    const merged = [...list, ...missingSeeds]
-    writeStorage(ACCOUNT_STORAGE_KEY, merged)
-    return merged
-  }
-
-  return list
-}
-
-export const createAccount = ({ account, password, role = 'user', displayName = '' }) => {
-  const accounts = getAccounts()
-  const validation = validateAccountPayload({ account, password, role }, accounts)
-
-  if (!validation.ok) {
-    return validation
-  }
-
-  const now = Date.now()
-
-  const newAccount = {
-    id: createAccountId(validation.role),
-    account: validation.account,
-    password: validation.password,
-    role: validation.role,
-    displayName: displayName.trim() || validation.account,
-    createdAt: now,
-    updatedAt: now,
-    lastLoginAt: null,
-    loginCount: 0,
-  }
-
-  const nextAccounts = [newAccount, ...accounts]
-  persistAccounts(nextAccounts)
-
-  return { ok: true, message: '账号创建成功。', account: newAccount }
-}
-
-export const registerAccount = (payload) => {
-  const result = createAccount(payload)
-
-  if (!result.ok) {
-    return result
-  }
-
-  return { ...result, message: '注册成功，请直接登录。' }
-}
-
-export const updateAccount = (id, payload) => {
-  const accounts = getAccounts()
-  const target = accounts.find((item) => item.id === id)
-
-  if (!target) {
-    return { ok: false, message: '未找到要修改的账号。' }
-  }
-
-  const nextRole = normalizeRole(payload.role ?? target.role)
-  const validation = validateAccountPayload(
-    {
-      account: payload.account ?? target.account,
-      password: payload.password || '',
-      role: nextRole,
-    },
-    accounts,
-    id,
-    false,
-  )
-
-  if (!validation.ok) {
-    return validation
-  }
-
-  const adminCount = accounts.filter((item) => item.role === 'admin').length
-  if (target.role === 'admin' && nextRole !== 'admin' && adminCount <= 1) {
-    return { ok: false, message: '至少需要保留一个管理员账号。' }
-  }
-
-  const updatedAccount = {
-    ...target,
-    account: validation.account,
-    role: nextRole,
-    displayName: (payload.displayName ?? target.displayName ?? '').trim() || validation.account,
-    updatedAt: Date.now(),
-  }
-
-  if (validation.password) {
-    updatedAccount.password = validation.password
-  }
-
-  const nextAccounts = accounts.map((item) => (item.id === id ? updatedAccount : item))
-  persistAccounts(nextAccounts)
-
-  const session = getSession()
-  if (session?.id === id) {
-    persistSession(updatedAccount)
-  }
-
-  return { ok: true, message: '账号修改成功。', account: updatedAccount }
-}
-
-export const deleteAccount = (id) => {
-  const accounts = getAccounts()
-  const target = accounts.find((item) => item.id === id)
-
-  if (!target) {
-    return { ok: false, message: '未找到要删除的账号。' }
-  }
-
-  if (target.role === 'admin' && accounts.filter((item) => item.role === 'admin').length <= 1) {
-    return { ok: false, message: '至少需要保留一个管理员账号。' }
-  }
-
-  persistAccounts(accounts.filter((item) => item.id !== id))
-
-  if (getSession()?.id === id) {
-    clearSession()
-  }
-
-  return { ok: true, message: '账号删除成功。' }
-}
-
-export const persistSession = (account) => {
+const persistSession = (user, token = getToken()) => {
   const session = {
-    id: account.id,
-    account: account.account,
-    role: account.role,
-    displayName: account.displayName || account.account,
+    id: user.id,
+    account: user.account,
+    role: user.role,
+    displayName: user.displayName || user.account,
     loginAt: Date.now(),
   }
 
   writeStorage(SESSION_STORAGE_KEY, session)
+  if (token) {
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token)
+  }
 
-  if (account.role === 'user') {
-    writeStorage(LEGACY_USER_STORAGE_KEY, {
-      account: account.account,
-      displayName: account.displayName || account.account,
-      role: account.role,
-      loginAt: session.loginAt,
-    })
+  if (user.role === 'user') {
+    writeStorage(LEGACY_USER_STORAGE_KEY, session)
   } else {
     localStorage.removeItem(LEGACY_USER_STORAGE_KEY)
   }
-
   return session
 }
 
-export const loginAccount = ({ account, password, role }) => {
-  const trimmedAccount = account.trim()
-  const trimmedPassword = password.trim()
-
-  if (!trimmedAccount || !trimmedPassword) {
-    return { ok: false, message: '请输入账号和密码后再登录。' }
+const resultFromRequest = async (requestCall) => {
+  try {
+    return await requestCall()
+  } catch (error) {
+    return { ok: false, message: error.message || '操作失败，请稍后重试。' }
   }
+}
 
-  const accounts = getAccounts()
-  const normalized = normalizeAccount(trimmedAccount)
-  const matched = accounts.find(
-    (item) => item.role === role && normalizeAccount(item.account) === normalized && item.password === trimmedPassword,
+export const loginAccount = (payload) =>
+  resultFromRequest(async () => {
+    const result = await apiRequest('/auth/login', {
+      method: 'POST',
+      token: '',
+      body: JSON.stringify(payload),
+    })
+    return { ...result, session: persistSession(result.user, result.token) }
+  })
+
+export const registerAccount = (payload) =>
+  resultFromRequest(() =>
+    apiRequest('/auth/register', {
+      method: 'POST',
+      token: '',
+      body: JSON.stringify(payload),
+    }),
   )
 
-  if (!matched) {
-    return { ok: false, message: '账号、密码或登录类型不匹配。' }
-  }
+export const fetchAccounts = async ({ search = '', role = 'all' } = {}) => {
+  const parameters = new URLSearchParams()
+  if (search.trim()) parameters.set('search', search.trim())
+  if (role !== 'all') parameters.set('role', role)
+  const query = parameters.toString()
+  const result = await apiRequest(`/admin/users${query ? `?${query}` : ''}`)
+  return result.users
+}
 
-  const now = Date.now()
-  const activeAccount = {
-    ...matched,
-    lastLoginAt: now,
-    loginCount: Number(matched.loginCount || 0) + 1,
-  }
-  persistAccounts(accounts.map((item) => (item.id === matched.id ? activeAccount : item)))
+export const fetchAccountStats = async () => {
+  const result = await apiRequest('/admin/users/stats')
+  return result.stats
+}
 
-  return {
-    ok: true,
-    message: '登录成功。',
-    session: persistSession(activeAccount),
+export const createAccount = (payload) =>
+  resultFromRequest(async () => {
+    const result = await apiRequest('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return { ...result, account: result.user }
+  })
+
+export const updateAccount = (id, payload) =>
+  resultFromRequest(async () => {
+    const result = await apiRequest(`/admin/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    return { ...result, account: result.user }
+  })
+
+export const deleteAccount = (id) =>
+  resultFromRequest(() => apiRequest(`/admin/users/${id}`, { method: 'DELETE' }))
+
+export const updateStoredSession = (user) => persistSession(user)
+
+export const validateSession = async () => {
+  if (!getToken()) {
+    removeStoredSession()
+    return null
+  }
+  try {
+    const result = await apiRequest('/auth/me')
+    return persistSession(result.user)
+  } catch {
+    removeStoredSession()
+    return null
   }
 }
 
 export const getSession = () => safeParse(localStorage.getItem(SESSION_STORAGE_KEY), null)
 
-export const isAuthenticated = () => Boolean(getSession())
+export const isAuthenticated = () => Boolean(getSession() && getToken())
 
 export const hasRole = (role) => getSession()?.role === role
 
 export const clearSession = () => {
-  localStorage.removeItem(SESSION_STORAGE_KEY)
-  localStorage.removeItem(LEGACY_USER_STORAGE_KEY)
+  const token = getToken()
+  removeStoredSession()
+  if (token) {
+    apiRequest('/auth/logout', { method: 'POST', token }).catch(() => {})
+  }
 }
 
 export const getDefaultRedirect = (role) => (role === 'admin' ? '/admin' : '/home')

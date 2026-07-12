@@ -1,25 +1,26 @@
 @echo off
-title AI Anti-Fraud Backend
-echo ========================================
-echo    AI Anti-Fraud - Flask Backend
-echo ========================================
-echo.
+setlocal
+title ShiXun Backend
+cd /d "%~dp0"
 
-cd /d D:\my project\Anti-Fraud
+if not exist .venv\Scripts\python.exe (
+  echo Creating Python virtual environment...
+  python -m venv .venv
+  call .venv\Scripts\activate
+  python -m pip install -r requirements.txt
+) else (
+  call .venv\Scripts\activate
+)
 
-echo Activating virtual environment...
-call .venv\Scripts\activate
+if not defined DASHSCOPE_API_KEY (
+  echo Note: DASHSCOPE_API_KEY is not set. User management is available, but AI chat is disabled.
+)
 
-echo Setting API Key...
-set DASHSCOPE_API_KEY=sk-ba8e6bbaf3b64ff0839332fc37b88dc8
+if not defined MYSQL_HOST set MYSQL_HOST=127.0.0.1
+if not defined MYSQL_PORT set MYSQL_PORT=3306
+if not defined MYSQL_USER set MYSQL_USER=root
+if not defined MYSQL_DATABASE set MYSQL_DATABASE=shixun
 
-echo Starting server...
-echo.
-echo Keep this window open
-echo Press Ctrl+C to stop
-echo ========================================
-echo.
-
+echo Backend is running at http://127.0.0.1:5005
 python api_server.py
-
 pause

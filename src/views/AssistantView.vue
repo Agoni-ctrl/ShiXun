@@ -7,7 +7,7 @@ import { clearSession } from '../utils/auth'
 const router = useRouter()
 
 const STORAGE_KEY = 'rural_tour_chat_history'
-const API_URL = 'http://localhost:5005/chat'
+const API_URL = '/chat'
 
 const suggestionCards = [
   '周末自驾去哪里比较轻松？',

@@ -10,6 +10,7 @@ const loginRole = ref('user')
 const registerRole = ref('user')
 const feedback = ref('')
 const errorMessage = ref('')
+const submitting = ref(false)
 
 const loginForm = reactive({
   account: '',
@@ -53,12 +54,15 @@ const setRole = (mode, role) => {
   errorMessage.value = ''
 }
 
-const handleLogin = () => {
-  const result = loginAccount({
+const handleLogin = async () => {
+  if (submitting.value) return
+  submitting.value = true
+  const result = await loginAccount({
     account: loginForm.account,
     password: loginForm.password,
     role: loginRole.value,
   })
+  submitting.value = false
 
   if (!result.ok) {
     errorMessage.value = result.message
@@ -71,19 +75,22 @@ const handleLogin = () => {
   router.push(getDefaultRedirect(result.session.role))
 }
 
-const handleRegister = () => {
+const handleRegister = async () => {
   if (registerForm.password !== registerForm.confirmPassword) {
     errorMessage.value = '两次输入的密码不一致。'
     feedback.value = ''
     return
   }
 
-  const result = registerAccount({
+  if (submitting.value) return
+  submitting.value = true
+  const result = await registerAccount({
     account: registerForm.account,
     password: registerForm.password,
     role: registerRole.value,
     displayName: registerForm.displayName,
   })
+  submitting.value = false
 
   if (!result.ok) {
     errorMessage.value = result.message
@@ -208,7 +215,9 @@ const fillDemoAccount = (role) => {
           <p v-if="errorMessage" class="auth-message auth-message--error">{{ errorMessage }}</p>
           <p v-else-if="feedback" class="auth-message auth-message--success">{{ feedback }}</p>
 
-          <button type="submit" class="auth-submit-btn">登录</button>
+          <button type="submit" class="auth-submit-btn" :disabled="submitting">
+            {{ submitting ? '登录中...' : '登录' }}
+          </button>
 
           <div class="auth-social-block">
             <span>其他登录方式</span>
@@ -256,7 +265,9 @@ const fillDemoAccount = (role) => {
           <p v-if="errorMessage" class="auth-message auth-message--error">{{ errorMessage }}</p>
           <p v-else-if="feedback" class="auth-message auth-message--success">{{ feedback }}</p>
 
-          <button type="submit" class="auth-submit-btn">立即注册</button>
+          <button type="submit" class="auth-submit-btn" :disabled="submitting">
+            {{ submitting ? '提交中...' : '立即注册' }}
+          </button>
         </form>
 
         <label class="auth-agreement">
