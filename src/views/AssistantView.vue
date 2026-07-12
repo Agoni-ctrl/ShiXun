@@ -274,6 +274,17 @@ const sendQuickQuestion = (text) => {
   sendMessage()
 }
 
+const extractApiError = async (response) => {
+  const fallback = `API request failed: ${response.status}`
+
+  try {
+    const data = await response.clone().json()
+    return data.error || data.message || fallback
+  } catch {
+    return fallback
+  }
+}
+
 const sendMessage = async () => {
   const content = inputMessage.value.trim()
   if (!content || isTyping.value) return
@@ -306,7 +317,7 @@ const sendMessage = async () => {
     })
 
     if (!response.ok) {
-      throw new Error(`API request failed: ${response.status}`)
+      throw new Error(await extractApiError(response))
     }
 
     const replyText = await collectAssistantReply(response)
@@ -328,7 +339,7 @@ const sendMessage = async () => {
     isTyping.value = false
     messages.value.push({
       role: 'assistant',
-      text: '暂时无法连接 AI 服务。请确认本地接口已启动，或稍后再试。',
+      text: `AI service unavailable: ${error.message || 'Please try again later.'}`,
       timestamp: Date.now(),
     })
     syncCurrentChat()

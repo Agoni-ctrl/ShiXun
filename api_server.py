@@ -20,7 +20,13 @@ DASHSCOPE_API_KEY = os.environ.get("DASHSCOPE_API_KEY")
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}, r"/chat": {"origins": "*"}})
 user_store = UserStore(MySQLConfig.from_env())
-user_store.initialize()
+startup_database_error: str | None = None
+
+try:
+    user_store.initialize()
+except MySQLError as error:
+    startup_database_error = str(error)
+    app.logger.exception("User store initialization failed")
 
 
 SYSTEM_PROMPT = """你是一个专业的乡村旅游智慧问答助手，专门帮助用户进行乡村旅游咨询、景点推荐、路线规划和出行建议。
@@ -169,6 +175,8 @@ def chat():
 
     payload = json_payload()
     user_message = str(payload.get("message", ""))
+    if not user_message.strip():
+        return jsonify({"success": False, "error": "Message is required."}), 400
     history = payload.get("history", [])
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for item in history[-10:] if isinstance(history, list) else []:
@@ -210,7 +218,20 @@ def detect_risk_level(message: str) -> str | None:
 
 @app.route("/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok", "database": "mysql", "ready": user_store.ping()})
+    try:
+        ready = user_store.ping()
+    except MySQLError:
+        ready = False
+
+    return jsonify(
+        {
+            "status": "ok",
+            "database": "mysql",
+            "ready": ready,
+            "startupDatabaseError": startup_database_error,
+            "dashscopeConfigured": bool(DASHSCOPE_API_KEY),
+        }
+    )
 
 
 if __name__ == "__main__":
