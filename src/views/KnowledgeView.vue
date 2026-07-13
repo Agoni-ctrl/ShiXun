@@ -1,16 +1,21 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
-import { clearSession } from '../utils/auth'
+import { clearSession, fetchPublicRecommendations } from '../utils/auth'
 import KnowledgeCard from '../components/KnowledgeCard.vue'
-import { knowledgeCards } from '../data/recommendations.js'
 
 const router = useRouter()
 
 const FAVORITES_KEY = 'rural_tour_favorites'
 
-const filterOptions = ['全部', '古村', '山野', '民宿', '采摘', '水岸', '集市']
+const knowledgeCards = ref([])
+const loading = ref(false)
+const loadError = ref('')
+const filterOptions = computed(() => [
+  '全部',
+  ...new Set(knowledgeCards.value.map((card) => card.category).filter(Boolean)),
+])
 const activeFilter = ref('全部')
 
 const loadFavorites = () => {
@@ -29,8 +34,8 @@ const persistFavorites = () => {
 }
 
 const filteredCards = computed(() => {
-  if (activeFilter.value === '全部') return knowledgeCards
-  return knowledgeCards.filter((card) => card.tag.includes(activeFilter.value))
+  if (activeFilter.value === '全部') return knowledgeCards.value
+  return knowledgeCards.value.filter((card) => card.category === activeFilter.value)
 })
 
 const favoriteCount = computed(() => favorites.value.length)
@@ -51,10 +56,24 @@ const selectFilter = (filter) => {
   activeFilter.value = filter
 }
 
+const refreshRecommendations = async () => {
+  loading.value = true
+  try {
+    knowledgeCards.value = await fetchPublicRecommendations()
+    loadError.value = ''
+  } catch (error) {
+    loadError.value = error.message || '推荐内容加载失败。'
+  } finally {
+    loading.value = false
+  }
+}
+
 const logout = () => {
   clearSession()
   router.push('/login')
 }
+
+onMounted(refreshRecommendations)
 </script>
 
 <template>
@@ -104,7 +123,10 @@ const logout = () => {
       </button>
     </section>
 
-    <p v-if="!filteredCards.length" class="knowledge-gallery__empty">
+    <p v-if="loading" class="knowledge-gallery__empty">正在加载推荐内容...</p>
+    <p v-else-if="loadError" class="knowledge-gallery__empty">{{ loadError }}</p>
+
+    <p v-else-if="!filteredCards.length" class="knowledge-gallery__empty">
       该分类下暂无推荐，请试试其他分类。
     </p>
 

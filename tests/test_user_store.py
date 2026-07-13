@@ -58,6 +58,10 @@ class UserStoreMySQLIntegrationTest(unittest.TestCase):
     def setUp(self):
         with self.store.connection(commit=True) as connection:
             with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM community_post_reactions")
+                cursor.execute("DELETE FROM community_comments")
+                cursor.execute("DELETE FROM community_posts")
+                cursor.execute("DELETE FROM recommendations")
                 cursor.execute("DELETE FROM user_sessions")
                 cursor.execute("DELETE FROM login_records")
                 cursor.execute("DELETE FROM users")

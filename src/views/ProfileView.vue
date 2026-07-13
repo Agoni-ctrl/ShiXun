@@ -1,9 +1,8 @@
 ﻿﻿<script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
-import { clearSession, getSession } from '../utils/auth'
-import { knowledgeCards } from '../data/recommendations.js'
+import { clearSession, fetchCommunityPosts, fetchPublicRecommendations, getSession } from '../utils/auth'
 import defaultAvatar from '../assets/profile/default-avatar.svg'
 
 const router = useRouter()
@@ -27,7 +26,6 @@ const switchTab = (key) => {
 }
 
 const FAVORITES_KEY = 'rural_tour_favorites'
-const COMMUNITY_POSTS_KEY = 'rural_tour_community_posts'
 
 const loadFavorites = () => {
   try {
@@ -38,33 +36,29 @@ const loadFavorites = () => {
   }
 }
 
-const loadCommunityPosts = () => {
-  try {
-    const saved = localStorage.getItem(COMMUNITY_POSTS_KEY)
-    return saved ? JSON.parse(saved) : []
-  } catch {
-    return []
-  }
-}
-
 const favoriteTitles = ref(loadFavorites())
-const communityPosts = ref(loadCommunityPosts())
+const knowledgeCards = ref([])
+const communityPosts = ref([])
+const communityError = ref('')
 
 const refreshFavorites = () => {
   favoriteTitles.value = loadFavorites()
 }
 
-const refreshCommunity = () => {
-  communityPosts.value = loadCommunityPosts()
+const refreshCommunity = async () => {
+  try {
+    communityPosts.value = await fetchCommunityPosts()
+    communityError.value = ''
+  } catch (error) {
+    communityError.value = error.message || '社区数据加载失败。'
+  }
 }
 
 const favoriteCards = computed(() => {
-  return knowledgeCards.filter((card) => favoriteTitles.value.includes(card.title))
+  return knowledgeCards.value.filter((card) => favoriteTitles.value.includes(card.title))
 })
 
 const favoriteCount = computed(() => favoriteCards.value.length)
-
-const currentUserName = computed(() => session.account || '游客用户')
 
 const myLikedPosts = computed(() => {
   return communityPosts.value.filter((post) => post.liked)
@@ -83,7 +77,7 @@ const myComments = computed(() => {
   communityPosts.value.forEach((post) => {
     if (Array.isArray(post.commentEntries)) {
       post.commentEntries.forEach((comment) => {
-        if (comment.author === currentUserName.value) {
+        if (comment.authorId === session.id) {
           result.push({ ...comment, postTitle: post.title, postId: post.id })
         }
       })
@@ -95,7 +89,7 @@ const myComments = computed(() => {
 const myCommentCount = computed(() => myComments.value.length)
 
 const myPosts = computed(() => {
-  return communityPosts.value.filter((post) => post.author === currentUserName.value)
+  return communityPosts.value.filter((post) => post.authorId === session.id)
 })
 
 const myPostCount = computed(() => myPosts.value.length)
@@ -255,6 +249,17 @@ const communityDetailList = computed(() => {
 const switchCommunityTab = (key) => {
   activeCommunityTab.value = key
 }
+
+onMounted(() => {
+  refreshCommunity()
+  fetchPublicRecommendations()
+    .then((items) => {
+      knowledgeCards.value = items
+    })
+    .catch(() => {
+      knowledgeCards.value = []
+    })
+})
 </script>
 
 <template>
@@ -517,6 +522,7 @@ const switchCommunityTab = (key) => {
             <h3>我的社区</h3>
             <button type="button" @click="refreshCommunity">刷新</button>
           </div>
+          <p v-if="communityError" class="profile-section-sub">{{ communityError }}</p>
 
           <div class="community-stats-row">
             <article

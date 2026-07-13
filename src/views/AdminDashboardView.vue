@@ -4,21 +4,30 @@ import { useRouter } from 'vue-router'
 import {
   clearSession,
   createAccount,
+  createAdminCommunityPost,
+  createRecommendation,
   deleteAccount,
+  deleteAdminCommunityPost,
+  deleteRecommendation,
   fetchAccounts,
   fetchAccountStats,
+  fetchAdminCommunityPosts,
+  fetchCommunityStats,
+  fetchRecommendations,
+  fetchRecommendationStats,
   getSession,
   updateAccount,
+  updateAdminCommunityPost,
+  updateRecommendation,
   updateStoredSession,
 } from '../utils/auth'
 
 const router = useRouter()
 
-const COMMUNITY_STORAGE_KEY = 'rural_tour_community_posts'
-
 const adminSession = getSession() || {}
 const accounts = ref([])
-const communityPosts = JSON.parse(localStorage.getItem(COMMUNITY_STORAGE_KEY) || '[]')
+const recommendations = ref([])
+const communityPosts = ref([])
 
 const activeSection = ref('dashboard')
 const accountMode = ref('create')
@@ -29,6 +38,24 @@ const accountRoleFilter = ref('all')
 const accountDialogOpen = ref(false)
 const accountLoading = ref(false)
 const accountSubmitting = ref(false)
+const recommendationSearch = ref('')
+const recommendationCategoryFilter = ref('all')
+const recommendationStatusFilter = ref('all')
+const recommendationMode = ref('create')
+const recommendationDialogOpen = ref(false)
+const recommendationFeedback = ref('')
+const recommendationError = ref('')
+const recommendationLoading = ref(false)
+const recommendationSubmitting = ref(false)
+const communitySearch = ref('')
+const communityCategoryFilter = ref('all')
+const communitySort = ref('latest')
+const communityMode = ref('create')
+const communityDialogOpen = ref(false)
+const communityFeedback = ref('')
+const communityError = ref('')
+const communityLoading = ref(false)
+const communitySubmitting = ref(false)
 const accountStats = reactive({
   total: 0,
   users: 0,
@@ -36,6 +63,21 @@ const accountStats = reactive({
   activeSessions: 0,
   loginsToday: 0,
   totalLogins: 0,
+})
+const recommendationStats = reactive({
+  total: 0,
+  active: 0,
+  pending: 0,
+  disabled: 0,
+  categories: [],
+})
+const communityStats = reactive({
+  posts: 0,
+  comments: 0,
+  likes: 0,
+  favorites: 0,
+  shares: 0,
+  categories: [],
 })
 const deleteDialog = reactive({
   open: false,
@@ -53,6 +95,37 @@ const accountForm = reactive({
   displayName: '',
   role: 'user',
 })
+const recommendationForm = reactive({
+  id: '',
+  title: '',
+  category: '乡村趣事',
+  location: '',
+  excerpt: '',
+  imageData: '',
+  imageUrl: '',
+  imageName: '',
+  heat: 0,
+  status: '待调整',
+})
+const recommendationDeleteDialog = reactive({
+  open: false,
+  item: null,
+})
+const communityForm = reactive({
+  id: '',
+  title: '',
+  author: '',
+  category: '乡村趣事',
+  location: '',
+  excerpt: '',
+  likes: 0,
+  comments: 0,
+  shares: 0,
+})
+const communityDeleteDialog = reactive({
+  open: false,
+  item: null,
+})
 
 const navItems = [
   { key: 'dashboard', label: '仪表盘' },
@@ -63,39 +136,28 @@ const navItems = [
 
 const adminName = computed(() => adminSession.displayName || adminSession.account || '平台管理员')
 const adminAccount = computed(() => adminSession.account || 'admin01')
-const allPosts = computed(() => [...communityPosts])
+const allPosts = computed(() => [...communityPosts.value])
 const latestAccounts = computed(() =>
   [...accounts.value].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)),
 )
 const filteredAccounts = computed(() => latestAccounts.value)
 const latestUsers = computed(() => latestAccounts.value.filter((item) => item.role === 'user').slice(0, 6))
-const hotPosts = computed(() => [...allPosts.value].sort((a, b) => (b.likes || 0) - (a.likes || 0)).slice(0, 6))
 const latestPosts = computed(() => [...allPosts.value].slice(0, 8))
-const communityCategories = computed(() => {
-  const map = new Map()
-  allPosts.value.forEach((post) => {
-    const key = post.category || '未分类'
-    map.set(key, (map.get(key) || 0) + 1)
-  })
-  return [...map.entries()].map(([label, count]) => ({ label, count }))
-})
 
-const recommendationRows = computed(() => {
-  const source = hotPosts.value.length ? hotPosts.value : latestPosts.value
-  return source.slice(0, 6).map((post, index) => ({
-    id: post.id,
-    title: post.title,
-    scene: post.category || '乡村推荐',
-    location: post.location || '乡旅内容池',
-    heat: (post.likes || 0) + (post.favorites || 0) + (post.shares || 0),
-    status: index < 3 ? '推荐中' : '待调整',
-  }))
+const recommendationRows = computed(() => recommendations.value)
+const recommendationCategories = computed(() => {
+  const categories = new Set(['乡村趣事', '路线分享', '民宿体验', '活动见闻'])
+  recommendationStats.categories.forEach((item) => categories.add(item.label))
+  communityStats.categories.forEach((item) => categories.add(item.label))
+  allPosts.value.forEach((post) => categories.add(post.category || '未分类'))
+  return [...categories]
 })
+const filteredRecommendationRows = computed(() => recommendationRows.value)
 
 const dashboardCards = computed(() => [
   { label: '用户总数', value: `${accountStats.users}`, note: '前台访问账号', accent: 'sky' },
   { label: '管理员账号', value: `${accountStats.admins}`, note: '后台可登录角色', accent: 'leaf' },
-  { label: '推荐内容', value: `${recommendationRows.value.length}`, note: '当前推荐位样本', accent: 'amber' },
+  { label: '推荐内容', value: `${recommendationStats.total}`, note: '当前推荐位样本', accent: 'amber' },
   { label: '社区帖子', value: `${allPosts.value.length}`, note: '来自乡野社区', accent: 'coral' },
 ])
 
@@ -122,12 +184,213 @@ const dashboardPanels = computed(() => [
   },
 ])
 
-const communityStats = computed(() => ({
-  posts: allPosts.value.length,
-  comments: allPosts.value.reduce((sum, post) => sum + Number(post.comments || 0), 0),
-  likes: allPosts.value.reduce((sum, post) => sum + Number(post.likes || 0), 0),
-  shares: allPosts.value.reduce((sum, post) => sum + Number(post.shares || 0), 0),
-}))
+const dashboardComposition = computed(() => [
+  { label: '推荐内容', value: Number(recommendationStats.total || 0), color: '#56a86f' },
+  { label: '社区帖子', value: Number(communityStats.posts || 0), color: '#ed9c47' },
+  { label: '社区评论', value: Number(communityStats.comments || 0), color: '#538bd1' },
+])
+
+const dashboardCompositionTotal = computed(() =>
+  dashboardComposition.value.reduce((sum, item) => sum + item.value, 0),
+)
+
+const dashboardCompositionStyle = computed(() => {
+  const total = dashboardCompositionTotal.value
+  if (!total) return { background: 'conic-gradient(#e7ebe4 0 100%)' }
+  let cursor = 0
+  const segments = dashboardComposition.value.map((item) => {
+    const start = cursor
+    cursor += (item.value / total) * 100
+    return `${item.color} ${start}% ${cursor}%`
+  })
+  return { background: `conic-gradient(${segments.join(', ')})` }
+})
+
+const dashboardHighlights = computed(() => [
+  {
+    label: '推荐发布率',
+    value: `${recommendationStats.total ? Math.round((recommendationStats.active / recommendationStats.total) * 100) : 0}%`,
+    note: `${recommendationStats.active} 条正在前台展示`,
+  },
+  {
+    label: '当前会话',
+    value: Number(accountStats.activeSessions || 0),
+    note: `今日登录 ${accountStats.loginsToday} 次`,
+  },
+  {
+    label: '社区互动',
+    value: Number(communityStats.likes || 0) + Number(communityStats.comments || 0) + Number(communityStats.shares || 0),
+    note: '点赞、评论与分享总和',
+  },
+])
+
+const dashboardRecommendationStatuses = computed(() => {
+  const total = Math.max(Number(recommendationStats.total || 0), 1)
+  return [
+    { label: '推荐中', value: Number(recommendationStats.active || 0), color: '#56a86f' },
+    { label: '待调整', value: Number(recommendationStats.pending || 0), color: '#ed9c47' },
+    { label: '已停用', value: Number(recommendationStats.disabled || 0), color: '#a5ada4' },
+  ].map((item) => ({ ...item, width: `${(item.value / total) * 100}%` }))
+})
+
+const dashboardEngagementSummary = computed(() => [
+  { label: '点赞', value: Number(communityStats.likes || 0), color: '#d96f74' },
+  { label: '收藏', value: Number(communityStats.favorites || 0), color: '#ed9c47' },
+  { label: '分享', value: Number(communityStats.shares || 0), color: '#538bd1' },
+])
+
+const dashboardSmoothPath = (points) => {
+  if (!points.length) return ''
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`
+  return points.slice(1).reduce((path, point, index) => {
+    const previous = points[index]
+    const controlX = (previous.x + point.x) / 2
+    return `${path} C ${controlX} ${previous.y}, ${controlX} ${point.y}, ${point.x} ${point.y}`
+  }, `M ${points[0].x} ${points[0].y}`)
+}
+
+const dashboardDateKey = (value) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+const dashboardTrend = computed(() => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today)
+    date.setDate(today.getDate() - 6 + index)
+    return { key: dashboardDateKey(date), label: `${date.getMonth() + 1}/${date.getDate()}` }
+  })
+  const dayIndex = new Map(days.map((item, index) => [item.key, index]))
+  const countByDay = (items, field) => {
+    const values = Array(7).fill(0)
+    items.forEach((item) => {
+      const index = dayIndex.get(dashboardDateKey(item[field]))
+      if (index !== undefined) values[index] += 1
+    })
+    return values
+  }
+  const rawSeries = [
+    { label: '新增用户', color: '#56a86f', values: countByDay(accounts.value, 'createdAt') },
+    { label: '社区发帖', color: '#538bd1', values: countByDay(communityPosts.value, 'createdAt') },
+    { label: '推荐更新', color: '#ed9c47', values: countByDay(recommendations.value, 'updatedAt') },
+  ]
+  const firstActiveIndex = days.findIndex((_, index) => rawSeries.some((item) => item.values[index] > 0))
+  const startIndex = firstActiveIndex === -1
+    ? 0
+    : Math.max(0, Math.min(firstActiveIndex - 1, days.length - 3))
+  const visibleDays = days.slice(startIndex)
+  const visibleSeries = rawSeries.map((item) => ({ ...item, values: item.values.slice(startIndex) }))
+  const maximum = Math.max(...visibleSeries.flatMap((item) => item.values), 1)
+  const left = 42
+  const right = 700
+  const top = 18
+  const bottom = 162
+  const xFor = (index) => left + ((right - left) * index) / Math.max(visibleDays.length - 1, 1)
+  const yFor = (value) => bottom - ((bottom - top) * value) / maximum
+  return {
+    left,
+    right,
+    bottom,
+    days: visibleDays.map((item, index) => ({ ...item, x: xFor(index) })),
+    ticks: [0, 0.25, 0.5, 0.75, 1].map((ratio) => ({
+      y: bottom - (bottom - top) * ratio,
+      label: Math.round(maximum * ratio),
+    })),
+    series: visibleSeries.map((item) => {
+      const points = item.values.map((value, index) => ({ x: xFor(index), y: yFor(value), value }))
+      return { ...item, points, path: dashboardSmoothPath(points), total: item.values.reduce((sum, value) => sum + value, 0) }
+    }),
+  }
+})
+
+const dashboardCategoryRows = computed(() => {
+  const categoryMap = new Map()
+  recommendationStats.categories.forEach((item) => {
+    categoryMap.set(item.label, { label: item.label, recommendations: Number(item.count || 0), posts: 0 })
+  })
+  communityStats.categories.forEach((item) => {
+    const current = categoryMap.get(item.label) || { label: item.label, recommendations: 0, posts: 0 }
+    current.posts = Number(item.count || 0)
+    categoryMap.set(item.label, current)
+  })
+  const rows = [...categoryMap.values()]
+    .map((item) => ({ ...item, total: item.recommendations + item.posts }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6)
+  const maximum = Math.max(...rows.flatMap((item) => [item.recommendations, item.posts]), 1)
+  return rows.map((item) => ({
+    ...item,
+    recommendationWidth: `${(item.recommendations / maximum) * 100}%`,
+    postWidth: `${(item.posts / maximum) * 100}%`,
+  }))
+})
+
+const dashboardUserGrowth = computed(() => {
+  const today = new Date()
+  today.setHours(23, 59, 59, 999)
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today)
+    date.setDate(today.getDate() - 6 + index)
+    return { date, label: `${date.getMonth() + 1}/${date.getDate()}` }
+  })
+  const dailyNew = days.map((day, index) => {
+    const previous = new Date(day.date)
+    previous.setHours(0, 0, 0, 0)
+    if (index) previous.setTime(days[index - 1].date.getTime() + 1)
+    return accounts.value.filter((item) => {
+      const createdAt = new Date(item.createdAt)
+      return createdAt >= previous && createdAt <= day.date
+    }).length
+  })
+  const firstActiveIndex = dailyNew.findIndex((value) => value > 0)
+  const startIndex = firstActiveIndex === -1
+    ? 0
+    : Math.max(0, Math.min(firstActiveIndex - 1, days.length - 3))
+  const visibleDays = days.slice(startIndex)
+  const values = visibleDays.map((day) => accounts.value.filter((item) => new Date(item.createdAt) <= day.date).length)
+  const maximum = Math.max(...values, 1)
+  const left = 34
+  const right = 390
+  const top = 18
+  const bottom = 202
+  const points = values.map((value, index) => ({
+    x: left + ((right - left) * index) / Math.max(visibleDays.length - 1, 1),
+    y: bottom - ((bottom - top) * value) / maximum,
+    value,
+  }))
+  const linePath = dashboardSmoothPath(points)
+  return {
+    days: visibleDays.map((item, index) => ({ ...item, x: points[index].x })),
+    points,
+    linePath,
+    areaPath: `${linePath} L ${right} ${bottom} L ${left} ${bottom} Z`,
+    lastValue: values[values.length - 1] || 0,
+  }
+})
+
+const filteredCommunityPosts = computed(() => {
+  const keyword = communitySearch.value.trim().toLowerCase()
+  const result = allPosts.value.filter((post) => {
+    const category = post.category || '未分类'
+    const matchesCategory = communityCategoryFilter.value === 'all' || category === communityCategoryFilter.value
+    const haystack = `${post.title || ''} ${post.author || ''} ${post.excerpt || post.content || ''} ${post.location || ''}`.toLowerCase()
+    return matchesCategory && (!keyword || haystack.includes(keyword))
+  })
+
+  if (communitySort.value === 'popular') {
+    return result.sort(
+      (a, b) =>
+        Number(b.likes || 0) + Number(b.comments || 0) + Number(b.shares || 0) -
+        (Number(a.likes || 0) + Number(a.comments || 0) + Number(a.shares || 0)),
+    )
+  }
+  return result.sort(
+    (a, b) => Number(b.updatedAt || b.createdAt || b.id || 0) - Number(a.updatedAt || a.createdAt || a.id || 0),
+  )
+})
 
 const formatDate = (value) => {
   if (!value) return '刚刚更新'
@@ -141,6 +404,10 @@ const formatDate = (value) => {
 
 const roleLabel = (role) => (role === 'admin' ? '管理员' : '用户')
 const modeLabel = computed(() => (accountMode.value === 'edit' ? '编辑账号' : '新增账号'))
+const recommendationModeLabel = computed(() =>
+  recommendationMode.value === 'edit' ? '编辑推荐内容' : '新增推荐内容',
+)
+const communityModeLabel = computed(() => (communityMode.value === 'edit' ? '编辑社区帖子' : '新增社区帖子'))
 const sectionTitleMap = {
   dashboard: '仪表盘',
   users: '用户管理',
@@ -156,10 +423,20 @@ const sectionNoteMap = {
 
 const switchSection = (key) => {
   activeSection.value = key
+  if (key === 'recommend') {
+    Promise.all([refreshRecommendations(), refreshRecommendationStats()])
+  }
+  if (key === 'community') {
+    Promise.all([refreshCommunityPosts(), refreshCommunityStats()])
+  }
 }
 
 let accountRequestId = 0
 let accountSearchTimer = null
+let recommendationRequestId = 0
+let recommendationSearchTimer = null
+let communityRequestId = 0
+let communitySearchTimer = null
 
 const refreshAccounts = async () => {
   const requestId = ++accountRequestId
@@ -189,6 +466,70 @@ const refreshAccountStats = async () => {
     Object.assign(accountStats, await fetchAccountStats())
   } catch (error) {
     accountError.value = error.message || '统计数据加载失败。'
+  }
+}
+
+const refreshRecommendations = async () => {
+  const requestId = ++recommendationRequestId
+  recommendationLoading.value = true
+  try {
+    const result = await fetchRecommendations({
+      search: recommendationSearch.value,
+      category: recommendationCategoryFilter.value,
+      status: recommendationStatusFilter.value,
+    })
+    if (requestId === recommendationRequestId) {
+      recommendations.value = result
+      recommendationError.value = ''
+    }
+  } catch (error) {
+    if (requestId === recommendationRequestId) {
+      recommendationError.value = error.message || '推荐内容加载失败。'
+    }
+  } finally {
+    if (requestId === recommendationRequestId) {
+      recommendationLoading.value = false
+    }
+  }
+}
+
+const refreshRecommendationStats = async () => {
+  try {
+    Object.assign(recommendationStats, await fetchRecommendationStats())
+  } catch (error) {
+    recommendationError.value = error.message || '推荐统计加载失败。'
+  }
+}
+
+const refreshCommunityPosts = async () => {
+  const requestId = ++communityRequestId
+  communityLoading.value = true
+  try {
+    const result = await fetchAdminCommunityPosts({
+      search: communitySearch.value,
+      category: communityCategoryFilter.value,
+      sort: communitySort.value,
+    })
+    if (requestId === communityRequestId) {
+      communityPosts.value = result
+      communityError.value = ''
+    }
+  } catch (error) {
+    if (requestId === communityRequestId) {
+      communityError.value = error.message || '社区内容加载失败。'
+    }
+  } finally {
+    if (requestId === communityRequestId) {
+      communityLoading.value = false
+    }
+  }
+}
+
+const refreshCommunityStats = async () => {
+  try {
+    Object.assign(communityStats, await fetchCommunityStats())
+  } catch (error) {
+    communityError.value = error.message || '社区统计加载失败。'
   }
 }
 
@@ -334,6 +675,293 @@ const confirmDeleteAccount = async () => {
   closeDeleteDialog()
 }
 
+const resetRecommendationForm = () => {
+  recommendationMode.value = 'create'
+  recommendationForm.id = ''
+  recommendationForm.title = ''
+  recommendationForm.category = '乡村趣事'
+  recommendationForm.location = ''
+  recommendationForm.excerpt = ''
+  recommendationForm.imageData = ''
+  recommendationForm.imageUrl = ''
+  recommendationForm.imageName = ''
+  recommendationForm.heat = 0
+  recommendationForm.status = '待调整'
+  recommendationError.value = ''
+}
+
+const openCreateRecommendationDialog = () => {
+  resetRecommendationForm()
+  recommendationFeedback.value = ''
+  recommendationDialogOpen.value = true
+}
+
+const closeRecommendationDialog = () => {
+  recommendationDialogOpen.value = false
+  resetRecommendationForm()
+}
+
+const editRecommendation = (item) => {
+  recommendationMode.value = 'edit'
+  recommendationForm.id = item.id
+  recommendationForm.title = item.title
+  recommendationForm.category = item.category
+  recommendationForm.location = item.location
+  recommendationForm.excerpt = item.excerpt
+  recommendationForm.imageData = ''
+  recommendationForm.imageUrl = item.imageUrl || ''
+  recommendationForm.imageName = item.hasImage ? '数据库现有图片' : ''
+  recommendationForm.heat = item.heat
+  recommendationForm.status = item.status
+  recommendationFeedback.value = ''
+  recommendationError.value = ''
+  recommendationDialogOpen.value = true
+}
+
+const handleRecommendationImageSelect = (event) => {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    recommendationError.value = '推荐图片仅支持 JPG、PNG 或 WebP 格式。'
+    return
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    recommendationError.value = '推荐图片不能超过 8MB。'
+    return
+  }
+
+  const reader = new FileReader()
+  reader.onload = () => {
+    recommendationForm.imageData = String(reader.result || '')
+    recommendationForm.imageName = file.name
+    recommendationError.value = ''
+  }
+  reader.onerror = () => {
+    recommendationError.value = '图片读取失败，请重新选择。'
+  }
+  reader.readAsDataURL(file)
+}
+
+const clearSelectedRecommendationImage = () => {
+  recommendationForm.imageData = ''
+  recommendationForm.imageName = recommendationForm.imageUrl ? '数据库现有图片' : ''
+}
+
+const submitRecommendation = async () => {
+  if (recommendationSubmitting.value) return
+  const title = recommendationForm.title.trim()
+  const category = recommendationForm.category.trim()
+  const location = recommendationForm.location.trim()
+  const excerpt = recommendationForm.excerpt.trim()
+  const heat = Math.max(0, Number(recommendationForm.heat || 0))
+
+  if (title.length < 6) {
+    recommendationError.value = '推荐标题至少需要 6 个字。'
+    return
+  }
+  if (!category || location.length < 2) {
+    recommendationError.value = '请填写有效的场景分类和地点。'
+    return
+  }
+  if (excerpt.length < 10) {
+    recommendationError.value = '内容摘要至少需要 10 个字。'
+    return
+  }
+  if (recommendationMode.value === 'create' && !recommendationForm.imageData) {
+    recommendationError.value = '请上传推荐图片。'
+    return
+  }
+
+  const payload = {
+    title,
+    category,
+    location,
+    excerpt,
+    heat,
+    status: recommendationForm.status,
+  }
+  if (recommendationForm.imageData) {
+    payload.imageData = recommendationForm.imageData
+  }
+  recommendationSubmitting.value = true
+  const result = await (
+    recommendationMode.value === 'edit'
+      ? updateRecommendation(recommendationForm.id, payload)
+      : createRecommendation(payload)
+  )
+  recommendationSubmitting.value = false
+
+  if (!result.ok) {
+    recommendationError.value = result.message
+    return
+  }
+
+  await Promise.all([refreshRecommendations(), refreshRecommendationStats()])
+  recommendationFeedback.value = result.message
+  recommendationDialogOpen.value = false
+  resetRecommendationForm()
+}
+
+const removeRecommendation = (item) => {
+  recommendationFeedback.value = ''
+  recommendationError.value = ''
+  recommendationDeleteDialog.item = item
+  recommendationDeleteDialog.open = true
+}
+
+const closeRecommendationDeleteDialog = () => {
+  recommendationDeleteDialog.open = false
+  recommendationDeleteDialog.item = null
+}
+
+const confirmDeleteRecommendation = async () => {
+  const target = recommendationDeleteDialog.item
+  if (!target) return
+
+  const result = await deleteRecommendation(target.id)
+  if (!result.ok) {
+    recommendationError.value = result.message
+    closeRecommendationDeleteDialog()
+    return
+  }
+
+  await Promise.all([refreshRecommendations(), refreshRecommendationStats()])
+  recommendationFeedback.value = result.message
+  closeRecommendationDeleteDialog()
+}
+
+const resetCommunityForm = () => {
+  communityMode.value = 'create'
+  communityForm.id = ''
+  communityForm.title = ''
+  communityForm.author = ''
+  communityForm.category = '乡村趣事'
+  communityForm.location = ''
+  communityForm.excerpt = ''
+  communityForm.likes = 0
+  communityForm.comments = 0
+  communityForm.shares = 0
+  communityError.value = ''
+}
+
+const openCreateCommunityDialog = () => {
+  resetCommunityForm()
+  communityForm.author = adminName.value
+  communityFeedback.value = ''
+  communityDialogOpen.value = true
+}
+
+const closeCommunityDialog = () => {
+  communityDialogOpen.value = false
+  resetCommunityForm()
+}
+
+const editCommunityPost = (post) => {
+  communityMode.value = 'edit'
+  communityForm.id = post.id
+  communityForm.title = post.title || ''
+  communityForm.author = post.author || ''
+  communityForm.category = post.category || '乡村趣事'
+  communityForm.location = post.location || ''
+  communityForm.excerpt = post.excerpt || post.content || ''
+  communityForm.likes = Number(post.likes || 0)
+  communityForm.comments = Number(post.comments || 0)
+  communityForm.shares = Number(post.shares || 0)
+  communityFeedback.value = ''
+  communityError.value = ''
+  communityDialogOpen.value = true
+}
+
+const submitCommunityPost = async () => {
+  if (communitySubmitting.value) return
+  const title = communityForm.title.trim()
+  const author = communityForm.author.trim()
+  const category = communityForm.category.trim()
+  const location = communityForm.location.trim()
+  const excerpt = communityForm.excerpt.trim()
+
+  if (title.length < 6) {
+    communityError.value = '帖子标题至少需要 6 个字。'
+    return
+  }
+  if (author.length < 2 || !category) {
+    communityError.value = '请填写有效的作者和内容分类。'
+    return
+  }
+  if (excerpt.length < 10) {
+    communityError.value = '帖子摘要至少需要 10 个字。'
+    return
+  }
+
+  const payload = {
+    title,
+    author,
+    category,
+    location: location || '乡野社区',
+    excerpt,
+    likes: Math.max(0, Math.floor(Number(communityForm.likes || 0))),
+    comments: Math.max(0, Math.floor(Number(communityForm.comments || 0))),
+    shares: Math.max(0, Math.floor(Number(communityForm.shares || 0))),
+    tags: [category, '社区内容'],
+  }
+
+  communitySubmitting.value = true
+  const result = await (
+    communityMode.value === 'edit'
+      ? updateAdminCommunityPost(communityForm.id, payload)
+      : createAdminCommunityPost(payload)
+  )
+  communitySubmitting.value = false
+
+  if (!result.ok) {
+    communityError.value = result.message
+    communityFeedback.value = ''
+    return
+  }
+
+  await Promise.all([refreshCommunityPosts(), refreshCommunityStats()])
+  communityFeedback.value = result.message
+  communityError.value = ''
+  communityDialogOpen.value = false
+  resetCommunityForm()
+}
+
+const removeCommunityPost = (post) => {
+  communityFeedback.value = ''
+  communityError.value = ''
+  communityDeleteDialog.item = post
+  communityDeleteDialog.open = true
+}
+
+const closeCommunityDeleteDialog = () => {
+  communityDeleteDialog.open = false
+  communityDeleteDialog.item = null
+}
+
+const confirmDeleteCommunityPost = async () => {
+  const target = communityDeleteDialog.item
+  if (!target) return
+
+  const result = await deleteAdminCommunityPost(target.id)
+  if (!result.ok) {
+    communityError.value = result.message
+    communityFeedback.value = ''
+    closeCommunityDeleteDialog()
+    return
+  }
+
+  await Promise.all([refreshCommunityPosts(), refreshCommunityStats()])
+  communityFeedback.value = result.message
+  communityError.value = ''
+  closeCommunityDeleteDialog()
+}
+
+const formatCommunityTime = (post) => {
+  if (post.updatedAt || post.createdAt) return formatDate(post.updatedAt || post.createdAt)
+  return post.time || '历史内容'
+}
+
 const logout = () => {
   clearSession()
   router.push('/login')
@@ -344,12 +972,31 @@ watch([accountSearch, accountRoleFilter], () => {
   accountSearchTimer = window.setTimeout(refreshAccounts, 250)
 })
 
+watch([recommendationSearch, recommendationCategoryFilter, recommendationStatusFilter], () => {
+  window.clearTimeout(recommendationSearchTimer)
+  recommendationSearchTimer = window.setTimeout(refreshRecommendations, 250)
+})
+
+watch([communitySearch, communityCategoryFilter, communitySort], () => {
+  window.clearTimeout(communitySearchTimer)
+  communitySearchTimer = window.setTimeout(refreshCommunityPosts, 250)
+})
+
 onMounted(() => {
-  Promise.all([refreshAccounts(), refreshAccountStats()])
+  Promise.all([
+    refreshAccounts(),
+    refreshAccountStats(),
+    refreshRecommendations(),
+    refreshRecommendationStats(),
+    refreshCommunityPosts(),
+    refreshCommunityStats(),
+  ])
 })
 
 onBeforeUnmount(() => {
   window.clearTimeout(accountSearchTimer)
+  window.clearTimeout(recommendationSearchTimer)
+  window.clearTimeout(communitySearchTimer)
 })
 </script>
 
@@ -422,6 +1069,196 @@ onBeforeUnmount(() => {
                 <p>{{ card.note }}</p>
               </div>
               <span class="admin-stat-card__badge">{{ card.label.slice(0, 2) }}</span>
+            </article>
+          </section>
+
+          <section class="admin-dashboard-visuals">
+            <article class="admin-surface-panel admin-dashboard-chart-panel admin-dashboard-chart-panel--composition">
+              <header class="admin-dashboard-chart-head">
+                <div>
+                  <strong>平台内容结构</strong>
+                  <span>推荐、帖子与社区评论占比</span>
+                </div>
+                <i>实时</i>
+              </header>
+              <div class="admin-dashboard-donut-layout">
+                <div class="admin-dashboard-donut" :style="dashboardCompositionStyle">
+                  <div>
+                    <span>内容总数</span>
+                    <strong>{{ dashboardCompositionTotal }}</strong>
+                  </div>
+                </div>
+                <div class="admin-dashboard-donut-legend">
+                  <div v-for="item in dashboardComposition" :key="item.label">
+                    <i :style="{ backgroundColor: item.color }"></i>
+                    <span>{{ item.label }}</span>
+                    <strong>{{ item.value }}</strong>
+                    <small>
+                      {{ dashboardCompositionTotal ? Math.round((item.value / dashboardCompositionTotal) * 100) : 0 }}%
+                    </small>
+                  </div>
+                </div>
+              </div>
+              <div class="admin-dashboard-content-health">
+                <div class="admin-dashboard-content-health__head">
+                  <span>推荐内容状态</span>
+                  <strong>{{ recommendationStats.total }} 条</strong>
+                </div>
+                <div class="admin-dashboard-content-health__track">
+                  <i
+                    v-for="item in dashboardRecommendationStatuses"
+                    :key="item.label"
+                    :style="{ width: item.width, backgroundColor: item.color }"
+                  ></i>
+                </div>
+                <div class="admin-dashboard-content-health__legend">
+                  <span v-for="item in dashboardRecommendationStatuses" :key="item.label">
+                    <i :style="{ backgroundColor: item.color }"></i>{{ item.label }} {{ item.value }}
+                  </span>
+                </div>
+                <div class="admin-dashboard-engagement-strip">
+                  <div v-for="item in dashboardEngagementSummary" :key="item.label">
+                    <i :style="{ backgroundColor: item.color }"></i>
+                    <span>{{ item.label }}</span>
+                    <strong>{{ item.value }}</strong>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="admin-surface-panel admin-dashboard-chart-panel admin-dashboard-chart-panel--activity">
+              <header class="admin-dashboard-chart-head">
+                <div>
+                  <strong>运营活跃度</strong>
+                  <span>近7天新增用户、社区发帖与推荐更新</span>
+                </div>
+                <i>近7天</i>
+              </header>
+              <div class="admin-dashboard-highlight-row">
+                <div v-for="item in dashboardHighlights" :key="item.label">
+                  <span>{{ item.label }}</span>
+                  <strong>{{ item.value }}</strong>
+                  <small>{{ item.note }}</small>
+                </div>
+              </div>
+              <div class="admin-dashboard-trend-chart">
+                <svg viewBox="0 0 740 205" role="img" aria-label="最近7天平台运营趋势">
+                  <g v-for="tick in dashboardTrend.ticks" :key="tick.y">
+                    <line
+                      :x1="dashboardTrend.left"
+                      :x2="dashboardTrend.right"
+                      :y1="tick.y"
+                      :y2="tick.y"
+                      class="admin-dashboard-chart-grid"
+                    />
+                    <text x="34" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+                  </g>
+                  <g v-for="day in dashboardTrend.days" :key="day.key">
+                    <line
+                      :x1="day.x"
+                      :x2="day.x"
+                      y1="18"
+                      :y2="dashboardTrend.bottom"
+                      class="admin-dashboard-chart-grid admin-dashboard-chart-grid--vertical"
+                    />
+                    <text :x="day.x" y="188" text-anchor="middle">{{ day.label }}</text>
+                  </g>
+                  <g v-for="series in dashboardTrend.series" :key="series.label">
+                    <path :d="series.path" :stroke="series.color" class="admin-dashboard-chart-line" />
+                    <circle
+                      v-for="point in series.points"
+                      :key="`${series.label}-${point.x}`"
+                      :cx="point.x"
+                      :cy="point.y"
+                      r="3"
+                      :fill="series.color"
+                    />
+                  </g>
+                </svg>
+                <div class="admin-dashboard-chart-legend">
+                  <span v-for="series in dashboardTrend.series" :key="series.label">
+                    <i :style="{ backgroundColor: series.color }"></i>{{ series.label }} {{ series.total }}
+                  </span>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <section class="admin-dashboard-secondary-visuals">
+            <article class="admin-surface-panel admin-dashboard-chart-panel admin-dashboard-chart-panel--categories">
+              <header class="admin-dashboard-chart-head">
+                <div>
+                  <strong>分类内容分布</strong>
+                  <span>推荐内容与社区帖子数量对比</span>
+                </div>
+                <div class="admin-dashboard-category-key">
+                  <span><i></i>推荐</span>
+                  <span><i></i>社区</span>
+                </div>
+              </header>
+              <div v-if="dashboardCategoryRows.length" class="admin-dashboard-category-chart">
+                <div v-for="item in dashboardCategoryRows" :key="item.label" class="admin-dashboard-category-row">
+                  <span>{{ item.label }}</span>
+                  <div class="admin-dashboard-category-bars">
+                    <div>
+                      <i class="admin-dashboard-category-row__recommend" :style="{ width: item.recommendationWidth }"></i>
+                      <b>{{ item.recommendations }}</b>
+                    </div>
+                    <div>
+                      <i class="admin-dashboard-category-row__post" :style="{ width: item.postWidth }"></i>
+                      <b>{{ item.posts }}</b>
+                    </div>
+                  </div>
+                  <strong>{{ item.total }}</strong>
+                </div>
+              </div>
+              <p v-else class="admin-dashboard-chart-empty">暂无分类数据</p>
+            </article>
+
+            <article class="admin-surface-panel admin-dashboard-chart-panel">
+              <header class="admin-dashboard-chart-head">
+                <div>
+                  <strong>用户增长趋势</strong>
+                  <span>最近7天累计账号数量</span>
+                </div>
+                <i>{{ dashboardUserGrowth.lastValue }} 个</i>
+              </header>
+              <div class="admin-dashboard-user-summary">
+                <div><span>普通用户</span><strong>{{ accountStats.users }}</strong></div>
+                <div><span>管理员</span><strong>{{ accountStats.admins }}</strong></div>
+                <div><span>活跃会话</span><strong>{{ accountStats.activeSessions }}</strong></div>
+              </div>
+              <div class="admin-dashboard-growth-chart">
+                <svg viewBox="0 0 420 240" role="img" aria-label="最近7天用户增长趋势">
+                  <line x1="34" x2="390" y1="202" y2="202" class="admin-dashboard-chart-grid" />
+                  <line x1="34" x2="390" y1="110" y2="110" class="admin-dashboard-chart-grid" />
+                  <path :d="dashboardUserGrowth.areaPath" class="admin-dashboard-growth-area" />
+                  <path :d="dashboardUserGrowth.linePath" class="admin-dashboard-growth-line" />
+                  <circle
+                    v-for="point in dashboardUserGrowth.points"
+                    :key="point.x"
+                    :cx="point.x"
+                    :cy="point.y"
+                    r="3"
+                    class="admin-dashboard-growth-dot"
+                  />
+                  <text
+                    v-for="point in dashboardUserGrowth.points"
+                    :key="`value-${point.x}`"
+                    :x="point.x"
+                    :y="Math.max(point.y - 10, 14)"
+                    text-anchor="middle"
+                    class="admin-dashboard-growth-value"
+                  >{{ point.value }}</text>
+                  <text
+                    v-for="day in dashboardUserGrowth.days"
+                    :key="day.label"
+                    :x="day.x"
+                    y="226"
+                    text-anchor="middle"
+                  >{{ day.label }}</text>
+                </svg>
+              </div>
             </article>
           </section>
 
@@ -552,45 +1389,137 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="activeSection === 'recommend'">
-          <section class="admin-panel-grid">
-            <article class="admin-surface-panel admin-surface-panel--wide">
-              <header class="admin-surface-panel__head">
+          <section class="admin-card-grid admin-card-grid--compact admin-account-metrics admin-recommend-metrics">
+            <article class="admin-metric-card admin-metric-card--total">
+              <span class="admin-metric-card__icon">荐</span>
+              <div>
+                <strong>{{ recommendationStats.total }}</strong>
+                <span>内容总量</span>
+                <small>当前推荐内容池</small>
+              </div>
+            </article>
+            <article class="admin-metric-card admin-metric-card--user">
+              <span class="admin-metric-card__icon">上</span>
+              <div>
+                <strong>{{ recommendationStats.active }}</strong>
+                <span>推荐中</span>
+                <small>正在前台展示</small>
+              </div>
+            </article>
+            <article class="admin-metric-card admin-metric-card--admin">
+              <span class="admin-metric-card__icon">调</span>
+              <div>
+                <strong>{{ recommendationStats.pending }}</strong>
+                <span>待调整</span>
+                <small>等待内容优化</small>
+              </div>
+            </article>
+            <article class="admin-metric-card admin-metric-card--chat">
+              <span class="admin-metric-card__icon">停</span>
+              <div>
+                <strong>{{ recommendationStats.disabled }}</strong>
+                <span>已停用</span>
+                <small>暂不参与推荐</small>
+              </div>
+            </article>
+          </section>
+
+          <section class="admin-panel-grid admin-panel-grid--users">
+            <article class="admin-surface-panel admin-surface-panel--wide admin-recommend-panel">
+              <header class="admin-surface-panel__head admin-surface-panel__head--stack admin-account-list-head">
                 <div>
                   <strong>推荐内容池</strong>
-                  <span>从当前业务内容里提炼推荐管理视角</span>
+                  <span>支持查询、新增、编辑和删除，当前共 {{ filteredRecommendationRows.length }} 条结果</span>
                 </div>
               </header>
 
+              <p v-if="recommendationError" class="admin-account-message admin-account-message--error">
+                {{ recommendationError }}
+              </p>
+              <p v-else-if="recommendationFeedback" class="admin-account-message admin-account-message--success">
+                {{ recommendationFeedback }}
+              </p>
+
+              <div class="admin-account-toolbar">
+                <div class="admin-account-tools admin-recommend-tools">
+                  <label class="admin-account-search">
+                    <span aria-hidden="true"></span>
+                    <input
+                      v-model.trim="recommendationSearch"
+                      type="search"
+                      placeholder="搜索标题、地点或摘要"
+                      aria-label="搜索推荐内容"
+                    />
+                  </label>
+                  <label class="admin-account-filter">
+                    <select v-model="recommendationCategoryFilter" aria-label="筛选场景分类">
+                      <option value="all">全部分类</option>
+                      <option v-for="category in recommendationCategories" :key="category" :value="category">
+                        {{ category }}
+                      </option>
+                    </select>
+                  </label>
+                  <label class="admin-account-filter">
+                    <select v-model="recommendationStatusFilter" aria-label="筛选推荐状态">
+                      <option value="all">全部状态</option>
+                      <option value="推荐中">推荐中</option>
+                      <option value="待调整">待调整</option>
+                      <option value="已停用">已停用</option>
+                    </select>
+                  </label>
+                  <button type="button" class="admin-add-account-btn" @click="openCreateRecommendationDialog">
+                    <span aria-hidden="true">+</span>
+                    新增推荐
+                  </button>
+                </div>
+              </div>
+
               <div class="admin-table-grid admin-table-grid--recommend">
                 <div class="admin-table-grid__head">
-                  <span>推荐标题</span>
+                  <span>推荐内容</span>
                   <span>场景分类</span>
                   <span>地点</span>
                   <span>热度</span>
                   <span>状态</span>
+                  <span>操作</span>
                 </div>
-                <div v-for="item in recommendationRows" :key="item.id" class="admin-table-grid__row">
-                  <span>{{ item.title }}</span>
-                  <span>{{ item.scene }}</span>
+                <div v-for="item in filteredRecommendationRows" :key="item.id" class="admin-table-grid__row">
+                  <span class="admin-recommend-title">
+                    <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.title" />
+                    <i v-else aria-hidden="true">图</i>
+                    <span>
+                      <b>{{ item.title }}</b>
+                      <small>{{ item.excerpt }}</small>
+                    </span>
+                  </span>
+                  <span>{{ item.category }}</span>
                   <span>{{ item.location }}</span>
-                  <span>{{ item.heat }}</span>
-                  <span><b :class="['admin-status-pill', item.status === '推荐中' ? 'admin-status-pill--active' : '']">{{ item.status }}</b></span>
+                  <span class="admin-recommend-heat">{{ item.heat }}</span>
+                  <span>
+                    <b
+                      :class="[
+                        'admin-status-pill',
+                        item.status === '推荐中' ? 'admin-status-pill--active' : '',
+                        item.status === '已停用' ? 'admin-status-pill--disabled' : '',
+                      ]"
+                    >
+                      {{ item.status }}
+                    </b>
+                  </span>
+                  <span class="admin-row-actions">
+                    <button type="button" @click="editRecommendation(item)">编辑</button>
+                    <button
+                      type="button"
+                      class="admin-row-actions__danger"
+                      @click.stop="removeRecommendation(item)"
+                    >
+                      删除
+                    </button>
+                  </span>
                 </div>
-              </div>
-            </article>
-
-            <article class="admin-surface-panel">
-              <header class="admin-surface-panel__head">
-                <div>
-                  <strong>分类覆盖</strong>
-                  <span>当前推荐内容主要来源</span>
-                </div>
-              </header>
-
-              <div class="admin-tag-stack">
-                <div v-for="item in communityCategories" :key="item.label" class="admin-tag-stack__row">
-                  <strong>{{ item.label }}</strong>
-                  <span>{{ item.count }} 条</span>
+                <div v-if="recommendationLoading" class="admin-table-grid__empty">正在加载推荐内容...</div>
+                <div v-else-if="!filteredRecommendationRows.length" class="admin-table-grid__empty">
+                  暂无匹配的推荐内容
                 </div>
               </div>
             </article>
@@ -598,62 +1527,127 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else>
-          <section class="admin-card-grid admin-card-grid--compact">
-            <article class="admin-metric-card">
-              <strong>{{ communityStats.posts }}</strong>
-              <span>帖子总数</span>
+          <section class="admin-card-grid admin-card-grid--compact admin-account-metrics admin-community-metrics">
+            <article class="admin-metric-card admin-metric-card--total">
+              <span class="admin-metric-card__icon">帖</span>
+              <div>
+                <strong>{{ communityStats.posts }}</strong>
+                <span>帖子总数</span>
+                <small>当前社区内容量</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ communityStats.comments }}</strong>
-              <span>评论总量</span>
+            <article class="admin-metric-card admin-metric-card--user">
+              <span class="admin-metric-card__icon">评</span>
+              <div>
+                <strong>{{ communityStats.comments }}</strong>
+                <span>评论总量</span>
+                <small>用户讨论互动</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ communityStats.likes }}</strong>
-              <span>累计点赞</span>
+            <article class="admin-metric-card admin-metric-card--admin">
+              <span class="admin-metric-card__icon">赞</span>
+              <div>
+                <strong>{{ communityStats.likes }}</strong>
+                <span>累计点赞</span>
+                <small>内容认可次数</small>
+              </div>
             </article>
-            <article class="admin-metric-card">
-              <strong>{{ communityStats.shares }}</strong>
-              <span>累计分享</span>
+            <article class="admin-metric-card admin-metric-card--chat">
+              <span class="admin-metric-card__icon">享</span>
+              <div>
+                <strong>{{ communityStats.shares }}</strong>
+                <span>累计分享</span>
+                <small>内容传播次数</small>
+              </div>
             </article>
           </section>
 
-          <section class="admin-panel-grid">
-            <article class="admin-surface-panel admin-surface-panel--wide">
-              <header class="admin-surface-panel__head">
+          <section class="admin-panel-grid admin-panel-grid--users">
+            <article class="admin-surface-panel admin-surface-panel--wide admin-community-panel">
+              <header class="admin-surface-panel__head admin-surface-panel__head--stack admin-account-list-head">
                 <div>
                   <strong>社区内容列表</strong>
-                  <span>按当前前台数据同步展示，不修改原有接口逻辑</span>
+                  <span>支持查询、新增、编辑和删除，当前共 {{ filteredCommunityPosts.length }} 条结果</span>
                 </div>
               </header>
+
+              <p v-if="communityError" class="admin-account-message admin-account-message--error">
+                {{ communityError }}
+              </p>
+              <p v-else-if="communityFeedback" class="admin-account-message admin-account-message--success">
+                {{ communityFeedback }}
+              </p>
+
+              <div class="admin-account-toolbar">
+                <div class="admin-account-tools admin-community-tools">
+                  <label class="admin-account-search">
+                    <span aria-hidden="true"></span>
+                    <input
+                      v-model.trim="communitySearch"
+                      type="search"
+                      placeholder="搜索标题、作者、地点或摘要"
+                      aria-label="搜索社区内容"
+                    />
+                  </label>
+                  <label class="admin-account-filter">
+                    <select v-model="communityCategoryFilter" aria-label="筛选社区分类">
+                      <option value="all">全部分类</option>
+                      <option v-for="category in recommendationCategories" :key="category" :value="category">
+                        {{ category }}
+                      </option>
+                    </select>
+                  </label>
+                  <label class="admin-account-filter">
+                    <select v-model="communitySort" aria-label="社区内容排序">
+                      <option value="latest">最近更新</option>
+                      <option value="popular">互动优先</option>
+                    </select>
+                  </label>
+                  <button type="button" class="admin-add-account-btn" @click="openCreateCommunityDialog">
+                    <span aria-hidden="true">+</span>
+                    新增帖子
+                  </button>
+                </div>
+              </div>
 
               <div class="admin-table-grid admin-table-grid--community">
                 <div class="admin-table-grid__head">
-                  <span>标题</span>
+                  <span>社区内容</span>
                   <span>作者</span>
                   <span>分类</span>
-                  <span>互动</span>
+                  <span>互动数据</span>
+                  <span>更新时间</span>
+                  <span>操作</span>
                 </div>
-                <div v-for="post in latestPosts" :key="post.id" class="admin-table-grid__row">
-                  <span>{{ post.title }}</span>
-                  <span>{{ post.author || '游客用户' }}</span>
-                  <span>{{ post.category || '乡野社区' }}</span>
-                  <span>{{ post.likes || 0 }} 赞 / {{ post.comments || 0 }} 评 / {{ post.shares || 0 }} 分享</span>
+                <div v-if="communityLoading" class="admin-table-grid__empty">正在加载社区内容...</div>
+                <div v-else v-for="post in filteredCommunityPosts" :key="post.id" class="admin-table-grid__row">
+                  <span class="admin-recommend-title">
+                    <b>{{ post.title }}</b>
+                    <small>{{ post.excerpt || post.content || '暂无内容摘要' }}</small>
+                  </span>
+                  <span class="admin-community-author">
+                    <i>{{ (post.author || '游').slice(0, 1) }}</i>
+                    <b>{{ post.author || '游客用户' }}</b>
+                  </span>
+                  <span>{{ post.category || '未分类' }}</span>
+                  <span class="admin-community-interactions">
+                    <b>{{ post.likes || 0 }} 赞</b>
+                    <small>{{ post.comments || 0 }} 评 · {{ post.shares || 0 }} 分享</small>
+                  </span>
+                  <span>{{ formatCommunityTime(post) }}</span>
+                  <span class="admin-row-actions">
+                    <button type="button" @click="editCommunityPost(post)">编辑</button>
+                    <button
+                      type="button"
+                      class="admin-row-actions__danger"
+                      @click.stop="removeCommunityPost(post)"
+                    >
+                      删除
+                    </button>
+                  </span>
                 </div>
-              </div>
-            </article>
-
-            <article class="admin-surface-panel">
-              <header class="admin-surface-panel__head">
-                <div>
-                  <strong>热帖观察</strong>
-                  <span>优先关注传播快的内容</span>
-                </div>
-              </header>
-
-              <div class="admin-tag-stack">
-                <div v-for="post in hotPosts" :key="post.id" class="admin-post-brief">
-                  <strong>{{ post.title }}</strong>
-                  <span>{{ post.author || '游客用户' }} · {{ post.likes || 0 }} 赞</span>
+                <div v-if="!communityLoading && !filteredCommunityPosts.length" class="admin-table-grid__empty">
+                  暂无匹配的社区内容
                 </div>
               </div>
             </article>
@@ -715,6 +1709,310 @@ onBeforeUnmount(() => {
             <button type="button" class="ghost-btn" @click="closeAccountDialog">取消</button>
           </div>
         </form>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="recommendationDialogOpen"
+      class="admin-dialog-backdrop"
+      @click.self="closeRecommendationDialog"
+    >
+      <section
+        class="admin-account-dialog admin-recommend-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="recommendationModeLabel"
+      >
+        <button
+          type="button"
+          class="admin-delete-dialog__close"
+          aria-label="关闭弹窗"
+          @click="closeRecommendationDialog"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-account-dialog__head">
+          <div>
+            <strong>{{ recommendationModeLabel }}</strong>
+            <span>内容将由后端校验并保存到 MySQL 推荐内容表</span>
+          </div>
+          <i>{{ recommendationMode === 'edit' ? 'EDIT' : 'NEW' }}</i>
+        </header>
+
+        <form class="admin-account-form" @submit.prevent="submitRecommendation">
+          <div class="admin-recommend-form-grid">
+            <label class="admin-account-field admin-recommend-field--wide">
+              <span>推荐标题</span>
+              <input v-model.trim="recommendationForm.title" type="text" placeholder="至少 6 个字" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>场景分类</span>
+              <select v-model="recommendationForm.category">
+                <option v-for="category in recommendationCategories" :key="category" :value="category">
+                  {{ category }}
+                </option>
+              </select>
+            </label>
+
+            <label class="admin-account-field">
+              <span>地点</span>
+              <input v-model.trim="recommendationForm.location" type="text" placeholder="例如 青石古巷" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>人工热度</span>
+              <input v-model.number="recommendationForm.heat" type="number" min="0" step="1" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>推荐状态</span>
+              <select v-model="recommendationForm.status">
+                <option value="推荐中">推荐中</option>
+                <option value="待调整">待调整</option>
+                <option value="已停用">已停用</option>
+              </select>
+            </label>
+
+            <label class="admin-account-field admin-recommend-field--wide">
+              <span>内容摘要</span>
+              <textarea
+                v-model.trim="recommendationForm.excerpt"
+                rows="4"
+                placeholder="简要描述推荐理由、路线或体验亮点"
+              ></textarea>
+            </label>
+
+            <div class="admin-account-field admin-recommend-field--wide">
+              <span>推荐图片</span>
+              <div class="admin-recommend-image-field">
+                <img
+                  v-if="recommendationForm.imageData || recommendationForm.imageUrl"
+                  :src="recommendationForm.imageData || recommendationForm.imageUrl"
+                  alt="推荐图片预览"
+                />
+                <div v-else class="admin-recommend-image-field__empty">暂无图片</div>
+                <div class="admin-recommend-image-field__actions">
+                  <label class="admin-recommend-image-button">
+                    <span>{{ recommendationForm.imageUrl || recommendationForm.imageData ? '更换图片' : '选择图片' }}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      @change="handleRecommendationImageSelect"
+                    />
+                  </label>
+                  <button
+                    v-if="recommendationForm.imageData && recommendationForm.imageUrl"
+                    type="button"
+                    class="ghost-btn"
+                    @click="clearSelectedRecommendationImage"
+                  >
+                    恢复原图
+                  </button>
+                  <small>{{ recommendationForm.imageName || '支持 JPG、PNG、WebP，最大 8MB' }}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p v-if="recommendationError" class="admin-account-message admin-account-message--error">
+            {{ recommendationError }}
+          </p>
+
+          <div class="admin-account-form__actions">
+            <button type="submit" class="primary-btn" :disabled="recommendationSubmitting">
+              {{ recommendationSubmitting ? '提交中...' : recommendationMode === 'edit' ? '保存修改' : '新增推荐' }}
+            </button>
+            <button type="button" class="ghost-btn" @click="closeRecommendationDialog">取消</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="recommendationDeleteDialog.open"
+      class="admin-dialog-backdrop"
+      @click.self="closeRecommendationDeleteDialog"
+    >
+      <section class="admin-delete-dialog" role="dialog" aria-modal="true" aria-label="确认删除推荐内容">
+        <button
+          type="button"
+          class="admin-delete-dialog__close"
+          aria-label="关闭弹窗"
+          @click="closeRecommendationDeleteDialog"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-delete-dialog__head">
+          <span class="admin-delete-dialog__mark admin-delete-dialog__mark--danger">删</span>
+          <div>
+            <strong>确认删除推荐内容</strong>
+            <p>删除后该内容会从 MySQL 推荐内容表中移除，且无法撤销。</p>
+          </div>
+        </header>
+
+        <div v-if="recommendationDeleteDialog.item" class="admin-delete-dialog__account">
+          <span>
+            <small>标题</small>
+            <b>{{ recommendationDeleteDialog.item.title }}</b>
+          </span>
+          <span>
+            <small>分类</small>
+            <b>{{ recommendationDeleteDialog.item.category }}</b>
+          </span>
+          <span>
+            <small>状态</small>
+            <b>{{ recommendationDeleteDialog.item.status }}</b>
+          </span>
+        </div>
+
+        <footer class="admin-delete-dialog__actions">
+          <button type="button" class="ghost-btn" @click="closeRecommendationDeleteDialog">取消</button>
+          <button type="button" class="admin-delete-dialog__danger-btn" @click="confirmDeleteRecommendation">
+            确认删除
+          </button>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div v-if="communityDialogOpen" class="admin-dialog-backdrop" @click.self="closeCommunityDialog">
+      <section
+        class="admin-account-dialog admin-recommend-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="communityModeLabel"
+      >
+        <button type="button" class="admin-delete-dialog__close" aria-label="关闭弹窗" @click="closeCommunityDialog">
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-account-dialog__head">
+          <div>
+            <strong>{{ communityModeLabel }}</strong>
+            <span>提交后将写入数据库，并同步到乡野社区前台</span>
+          </div>
+          <i>{{ communityMode === 'edit' ? 'EDIT' : 'NEW' }}</i>
+        </header>
+
+        <form class="admin-account-form" @submit.prevent="submitCommunityPost">
+          <div class="admin-recommend-form-grid">
+            <label class="admin-account-field admin-recommend-field--wide">
+              <span>帖子标题</span>
+              <input v-model.trim="communityForm.title" type="text" placeholder="至少 6 个字" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>作者</span>
+              <input v-model.trim="communityForm.author" type="text" placeholder="例如 乡野体验官" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>内容分类</span>
+              <select v-model="communityForm.category">
+                <option v-for="category in recommendationCategories" :key="category" :value="category">
+                  {{ category }}
+                </option>
+              </select>
+            </label>
+
+            <label class="admin-account-field admin-recommend-field--wide">
+              <span>地点</span>
+              <input v-model.trim="communityForm.location" type="text" placeholder="例如 果香采摘园" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>点赞数</span>
+              <input v-model.number="communityForm.likes" type="number" min="0" step="1" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>评论数</span>
+              <input v-model.number="communityForm.comments" type="number" min="0" step="1" />
+            </label>
+
+            <label class="admin-account-field">
+              <span>分享数</span>
+              <input v-model.number="communityForm.shares" type="number" min="0" step="1" />
+            </label>
+
+            <label class="admin-account-field admin-recommend-field--wide">
+              <span>内容摘要</span>
+              <textarea
+                v-model.trim="communityForm.excerpt"
+                rows="4"
+                placeholder="填写路线、体验过程或内容亮点"
+              ></textarea>
+            </label>
+          </div>
+
+          <p v-if="communityError" class="admin-account-message admin-account-message--error">
+            {{ communityError }}
+          </p>
+
+          <div class="admin-account-form__actions">
+            <button type="submit" class="primary-btn" :disabled="communitySubmitting">
+              {{ communitySubmitting ? '提交中...' : communityMode === 'edit' ? '保存修改' : '新增帖子' }}
+            </button>
+            <button type="button" class="ghost-btn" @click="closeCommunityDialog">取消</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </Teleport>
+
+  <Teleport to="body">
+    <div
+      v-if="communityDeleteDialog.open"
+      class="admin-dialog-backdrop"
+      @click.self="closeCommunityDeleteDialog"
+    >
+      <section class="admin-delete-dialog" role="dialog" aria-modal="true" aria-label="确认删除社区帖子">
+        <button
+          type="button"
+          class="admin-delete-dialog__close"
+          aria-label="关闭弹窗"
+          @click="closeCommunityDeleteDialog"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+
+        <header class="admin-delete-dialog__head">
+          <span class="admin-delete-dialog__mark admin-delete-dialog__mark--danger">删</span>
+          <div>
+            <strong>确认删除社区帖子</strong>
+            <p>删除后会从数据库和乡野社区前台同步移除，相关评论与互动记录也会删除。</p>
+          </div>
+        </header>
+
+        <div v-if="communityDeleteDialog.item" class="admin-delete-dialog__account">
+          <span>
+            <small>标题</small>
+            <b>{{ communityDeleteDialog.item.title }}</b>
+          </span>
+          <span>
+            <small>作者</small>
+            <b>{{ communityDeleteDialog.item.author || '游客用户' }}</b>
+          </span>
+          <span>
+            <small>分类</small>
+            <b>{{ communityDeleteDialog.item.category || '未分类' }}</b>
+          </span>
+        </div>
+
+        <footer class="admin-delete-dialog__actions">
+          <button type="button" class="ghost-btn" @click="closeCommunityDeleteDialog">取消</button>
+          <button type="button" class="admin-delete-dialog__danger-btn" @click="confirmDeleteCommunityPost">
+            确认删除
+          </button>
+        </footer>
       </section>
     </div>
   </Teleport>
@@ -1050,6 +2348,516 @@ onBeforeUnmount(() => {
   color: #d9895b;
 }
 
+.admin-dashboard-visuals,
+.admin-dashboard-secondary-visuals {
+  display: grid;
+  gap: 1rem;
+}
+
+.admin-dashboard-visuals {
+  grid-template-columns: minmax(340px, 0.8fr) minmax(520px, 1.4fr);
+}
+
+.admin-dashboard-secondary-visuals {
+  grid-template-columns: minmax(480px, 1.15fr) minmax(340px, 0.85fr);
+  align-items: stretch;
+}
+
+.admin-dashboard-chart-panel {
+  min-width: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 28px rgba(54, 83, 67, 0.07);
+}
+
+.admin-dashboard-chart-panel--composition {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-dashboard-chart-panel--categories {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-dashboard-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.admin-dashboard-chart-head > div:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.admin-dashboard-chart-head strong {
+  color: var(--title);
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.admin-dashboard-chart-head span {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.admin-dashboard-chart-head > i {
+  padding: 0.3rem 0.55rem;
+  border-radius: 5px;
+  background: rgba(86, 168, 111, 0.11);
+  color: #43875a;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.admin-dashboard-donut-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2rem;
+  min-height: 220px;
+}
+
+.admin-dashboard-donut {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.admin-dashboard-donut > div {
+  display: grid;
+  place-items: center;
+  width: 106px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(54, 83, 67, 0.09);
+}
+
+.admin-dashboard-donut span {
+  color: var(--text-soft);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-donut strong {
+  color: var(--title);
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.admin-dashboard-donut-legend {
+  display: grid;
+}
+
+.admin-dashboard-donut-legend > div {
+  display: grid;
+  grid-template-columns: 9px minmax(76px, 1fr) auto 38px;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 50px;
+  border-bottom: 1px solid rgba(220, 210, 191, 0.48);
+}
+
+.admin-dashboard-donut-legend > div:last-child {
+  border-bottom: 0;
+}
+
+.admin-dashboard-donut-legend i,
+.admin-dashboard-category-key i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.admin-dashboard-donut-legend span,
+.admin-dashboard-donut-legend small {
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-donut-legend strong {
+  color: var(--title);
+  font-weight: 900;
+}
+
+.admin-dashboard-donut-legend small {
+  text-align: right;
+}
+
+.admin-dashboard-content-health {
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(220, 210, 191, 0.55);
+}
+
+.admin-dashboard-content-health__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.55rem;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-content-health__head strong {
+  color: var(--title);
+}
+
+.admin-dashboard-content-health__track {
+  display: flex;
+  overflow: hidden;
+  height: 12px;
+  border-radius: 3px;
+  background: #edf0e9;
+}
+
+.admin-dashboard-content-health__track > i {
+  display: block;
+  height: 100%;
+}
+
+.admin-dashboard-content-health__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 0.55rem;
+}
+
+.admin-dashboard-content-health__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-content-health__legend i,
+.admin-dashboard-engagement-strip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.admin-dashboard-engagement-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.admin-dashboard-engagement-strip > div {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 42px;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid rgba(220, 210, 191, 0.55);
+  border-radius: 6px;
+  background: #fafbf8;
+}
+
+.admin-dashboard-engagement-strip span {
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-engagement-strip strong {
+  color: var(--title);
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.admin-dashboard-highlight-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0.75rem;
+  border: 1px solid rgba(220, 210, 191, 0.52);
+  border-radius: 6px;
+}
+
+.admin-dashboard-highlight-row > div {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border-right: 1px solid rgba(220, 210, 191, 0.52);
+}
+
+.admin-dashboard-highlight-row > div:last-child {
+  border-right: 0;
+}
+
+.admin-dashboard-highlight-row span,
+.admin-dashboard-highlight-row small {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard-highlight-row strong {
+  color: #315f42;
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+
+.admin-dashboard-trend-chart svg,
+.admin-dashboard-growth-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.admin-dashboard-trend-chart {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.5rem 0.2rem;
+  border-radius: 6px;
+  background: #fbfcfa;
+}
+
+.admin-dashboard-trend-chart text,
+.admin-dashboard-growth-chart text {
+  fill: #7c887c;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-dashboard-chart-grid {
+  stroke: rgba(121, 137, 122, 0.18);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-dashboard-chart-grid--vertical {
+  stroke-dasharray: 3 5;
+}
+
+.admin-dashboard-chart-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-dashboard-chart-legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.2rem;
+}
+
+.admin-dashboard-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.admin-dashboard-chart-legend i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.admin-dashboard-category-key {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.admin-dashboard-category-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.admin-dashboard-category-key span:first-child i {
+  background: #56a86f;
+}
+
+.admin-dashboard-category-key span:last-child i {
+  background: #538bd1;
+}
+
+.admin-dashboard-category-chart {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: minmax(62px, 1fr);
+  gap: 0.6rem;
+}
+
+.admin-dashboard-category-row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 62px;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgba(220, 210, 191, 0.52);
+  border-radius: 6px;
+  background: #fafbf8;
+}
+
+.admin-dashboard-category-row > span,
+.admin-dashboard-category-row > strong {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard-category-row > strong {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  background: rgba(86, 168, 111, 0.11);
+  color: var(--title);
+  font-size: 0.85rem;
+}
+
+.admin-dashboard-category-bars {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-dashboard-category-bars > div {
+  position: relative;
+  overflow: hidden;
+  height: 17px;
+  border-radius: 3px;
+  background: #edf0e9;
+}
+
+.admin-dashboard-category-bars i {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: 3px;
+  transition: width 0.35s ease;
+}
+
+.admin-dashboard-category-bars b {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  color: #536153;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.admin-dashboard-category-row__recommend {
+  background: #56a86f;
+}
+
+.admin-dashboard-category-row__post {
+  background: #538bd1;
+}
+
+.admin-dashboard-chart-empty {
+  padding: 2rem 0;
+  color: var(--text-soft);
+  text-align: center;
+}
+
+.admin-dashboard-growth-chart {
+  min-height: 240px;
+  display: grid;
+  align-items: end;
+  padding: 0.25rem 0.45rem 0;
+  border-radius: 6px;
+  background: #fbfcfa;
+}
+
+.admin-dashboard-user-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0.65rem;
+  border: 1px solid rgba(220, 210, 191, 0.55);
+  border-radius: 6px;
+}
+
+.admin-dashboard-user-summary > div {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.65rem;
+  border-right: 1px solid rgba(220, 210, 191, 0.55);
+}
+
+.admin-dashboard-user-summary > div:last-child {
+  border-right: 0;
+}
+
+.admin-dashboard-user-summary span {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-dashboard-user-summary strong {
+  color: var(--title);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.admin-dashboard-growth-area {
+  fill: rgba(86, 168, 111, 0.12);
+}
+
+.admin-dashboard-growth-line {
+  fill: none;
+  stroke: #56a86f;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-dashboard-growth-dot {
+  fill: #56a86f;
+  stroke: #fff;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-dashboard-growth-value {
+  fill: #3f7f55 !important;
+  font-size: 9px !important;
+  font-weight: 900 !important;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 .admin-panel-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.28fr) minmax(300px, 0.72fr);
@@ -1375,6 +3183,14 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
+.admin-recommend-tools {
+  grid-template-columns: minmax(240px, 1fr) 180px 160px 150px;
+}
+
+.admin-community-tools {
+  grid-template-columns: minmax(260px, 1fr) 180px 160px 150px;
+}
+
 .admin-account-tools label {
   display: block;
   position: relative;
@@ -1477,6 +3293,11 @@ onBeforeUnmount(() => {
   background: rgba(95, 127, 75, 0.18);
 }
 
+.admin-status-pill--disabled {
+  background: rgba(112, 117, 108, 0.12);
+  color: #6d746b;
+}
+
 .admin-metric-card {
   display: grid;
   gap: 0.35rem;
@@ -1532,12 +3353,129 @@ onBeforeUnmount(() => {
 
 .admin-table-grid--recommend .admin-table-grid__head,
 .admin-table-grid--recommend .admin-table-grid__row {
-  grid-template-columns: 1.3fr 0.9fr 0.9fr 0.6fr 0.7fr;
+  grid-template-columns: minmax(220px, 1.45fr) 0.75fr 0.8fr 0.45fr 0.65fr 126px;
+}
+
+.admin-table-grid--recommend .admin-table-grid__row {
+  min-height: 88px;
+  transition: background-color 0.2s ease;
+}
+
+.admin-table-grid--recommend .admin-table-grid__row:hover {
+  background: rgba(255, 253, 249, 0.98);
+}
+
+.admin-recommend-title {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-recommend-title > img,
+.admin-recommend-title > i {
+  width: 58px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.admin-recommend-title > i {
+  display: grid;
+  place-items: center;
+  background: rgba(229, 237, 216, 0.8);
+  color: var(--primary-deep);
+  font-style: normal;
+  font-weight: 900;
+}
+
+.admin-recommend-title > span {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.admin-recommend-title b {
+  overflow: hidden;
+  color: var(--title);
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-recommend-title small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.admin-recommend-heat {
+  color: #98681f;
+  font-size: 1.05rem;
+  font-weight: 900;
 }
 
 .admin-table-grid--community .admin-table-grid__head,
 .admin-table-grid--community .admin-table-grid__row {
-  grid-template-columns: 1.25fr 0.7fr 0.7fr 0.95fr;
+  grid-template-columns: minmax(220px, 1.4fr) 0.72fr 0.65fr 0.85fr 0.72fr 126px;
+}
+
+.admin-table-grid--community .admin-table-grid__row {
+  min-height: 88px;
+  transition: background-color 0.2s ease;
+}
+
+.admin-table-grid--community .admin-table-grid__row:hover {
+  background: rgba(255, 253, 249, 0.98);
+}
+
+.admin-community-author {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.admin-community-author i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 12px;
+  background: rgba(122, 166, 173, 0.14);
+  color: #426f72;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.admin-community-author b {
+  overflow: hidden;
+  color: var(--title);
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-community-interactions {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.admin-community-interactions b {
+  color: var(--title);
+  font-weight: 900;
+}
+
+.admin-community-interactions small {
+  color: var(--text-soft);
+  font-size: 0.78rem;
 }
 
 .admin-role-dot {
@@ -1695,6 +3633,102 @@ onBeforeUnmount(() => {
   font-weight: 900;
 }
 
+.admin-recommend-dialog {
+  width: min(660px, 100%);
+}
+
+.admin-recommend-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.admin-recommend-field--wide {
+  grid-column: 1 / -1;
+}
+
+.admin-recommend-dialog textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 0.9rem 1.1rem;
+  resize: vertical;
+  border: 1px solid rgba(220, 210, 191, 0.88);
+  border-radius: 18px;
+  outline: none;
+  background: rgba(255, 253, 249, 0.94);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.6;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.admin-recommend-dialog textarea:focus {
+  border-color: rgba(95, 127, 75, 0.62);
+  box-shadow: 0 0 0 4px rgba(95, 127, 75, 0.12);
+}
+
+.admin-recommend-image-field {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: 0.8rem;
+  border: 1px solid rgba(220, 210, 191, 0.88);
+  border-radius: 8px;
+  background: rgba(255, 253, 249, 0.72);
+}
+
+.admin-recommend-image-field > img,
+.admin-recommend-image-field__empty {
+  width: 180px;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.admin-recommend-image-field__empty {
+  display: grid;
+  place-items: center;
+  background: rgba(229, 237, 216, 0.72);
+  color: var(--text-soft);
+  font-weight: 800;
+}
+
+.admin-recommend-image-field__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.admin-recommend-image-field__actions small {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+}
+
+.admin-recommend-image-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.55rem 0.9rem;
+  border-radius: 6px;
+  background: var(--primary-deep);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.admin-recommend-image-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .admin-delete-dialog {
   position: relative;
   display: grid;
@@ -1837,6 +3871,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1200px) {
+  .admin-dashboard-visuals,
+  .admin-dashboard-secondary-visuals {
+    grid-template-columns: 1fr;
+  }
+
   .admin-card-grid,
   .admin-card-grid--compact,
   .admin-panel-grid,
@@ -1891,6 +3930,36 @@ onBeforeUnmount(() => {
     padding: 0.9rem;
   }
 
+  .admin-dashboard-donut-layout {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .admin-dashboard-donut-legend {
+    width: 100%;
+  }
+
+  .admin-dashboard-highlight-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-dashboard-highlight-row > div {
+    border-right: 0;
+    border-bottom: 1px solid rgba(220, 210, 191, 0.52);
+  }
+
+  .admin-dashboard-highlight-row > div:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-dashboard-chart-head {
+    flex-wrap: wrap;
+  }
+
+  .admin-dashboard-category-row {
+    grid-template-columns: 76px minmax(0, 1fr) 28px;
+  }
+
   .admin-sidebar__nav,
   .admin-card-grid,
   .admin-card-grid--compact,
@@ -1922,6 +3991,14 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
+  .admin-recommend-tools {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-community-tools {
+    grid-template-columns: 1fr;
+  }
+
   .admin-account-toolbar {
     justify-content: stretch;
   }
@@ -1943,12 +4020,39 @@ onBeforeUnmount(() => {
     min-width: 920px;
   }
 
+  .admin-table-grid--recommend .admin-table-grid__head,
+  .admin-table-grid--recommend .admin-table-grid__row {
+    min-width: 980px;
+  }
+
+  .admin-table-grid--community .admin-table-grid__head,
+  .admin-table-grid--community .admin-table-grid__row {
+    min-width: 1040px;
+  }
+
   .admin-account-dialog {
     padding: 1.1rem;
   }
 
   .admin-account-dialog__head {
     align-items: flex-start;
+  }
+
+  .admin-recommend-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-recommend-field--wide {
+    grid-column: auto;
+  }
+
+  .admin-recommend-image-field {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-recommend-image-field > img,
+  .admin-recommend-image-field__empty {
+    width: 100%;
   }
 
   .admin-delete-dialog {

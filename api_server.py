@@ -2,12 +2,30 @@ from __future__ import annotations
 
 import os
 from functools import wraps
+from pathlib import Path
 
-from flask import Flask, g, jsonify, request
+from flask import Flask, Response, g, jsonify, request
 from flask_cors import CORS
 from pymysql import MySQLError
 
+from backend.community_store import CommunityStore
+from backend.recommendation_store import RecommendationStore
 from backend.user_store import MySQLConfig, ServiceError, UserStore
+
+
+def load_local_environment() -> None:
+    environment_path = Path(__file__).with_name(".env")
+    if not environment_path.exists():
+        return
+    for raw_line in environment_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+load_local_environment()
 
 try:
     from dashscope import Generation
@@ -20,6 +38,8 @@ DASHSCOPE_API_KEY = os.environ.get("DASHSCOPE_API_KEY")
 app = Flask(__name__)
 CORS(app, resources={r"/api/*": {"origins": "*"}, r"/chat": {"origins": "*"}})
 user_store = UserStore(MySQLConfig.from_env())
+recommendation_store = RecommendationStore(user_store)
+community_store = CommunityStore(user_store)
 startup_database_error: str | None = None
 
 try:
@@ -166,6 +186,140 @@ def delete_user(user_id: int):
     return jsonify({"ok": True, "message": "账号删除成功。"})
 
 
+@app.route("/api/recommendations", methods=["GET"])
+def public_recommendations():
+    recommendations = recommendation_store.public_list(
+        search=request.args.get("search", ""),
+        category=request.args.get("category", "all"),
+    )
+    return jsonify({"ok": True, "recommendations": recommendations, "count": len(recommendations)})
+
+
+@app.route("/api/recommendations/<int:recommendation_id>/image", methods=["GET"])
+def recommendation_image(recommendation_id: int):
+    image_data, mime_type = recommendation_store.get_image(recommendation_id)
+    response = Response(image_data, mimetype=mime_type)
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
+@app.route("/api/admin/recommendations", methods=["GET"])
+@require_auth("admin")
+def list_recommendations():
+    recommendations = recommendation_store.list(
+        search=request.args.get("search", ""),
+        category=request.args.get("category", "all"),
+        status=request.args.get("status", "all"),
+    )
+    return jsonify({"ok": True, "recommendations": recommendations, "count": len(recommendations)})
+
+
+@app.route("/api/admin/recommendations/stats", methods=["GET"])
+@require_auth("admin")
+def recommendation_stats():
+    return jsonify({"ok": True, "stats": recommendation_store.stats()})
+
+
+@app.route("/api/admin/recommendations", methods=["POST"])
+@require_auth("admin")
+def create_recommendation():
+    recommendation = recommendation_store.create(json_payload(), g.current_user["id"])
+    return jsonify({"ok": True, "message": "推荐内容新增成功。", "recommendation": recommendation}), 201
+
+
+@app.route("/api/admin/recommendations/<int:recommendation_id>", methods=["PUT"])
+@require_auth("admin")
+def update_recommendation(recommendation_id: int):
+    recommendation = recommendation_store.update(recommendation_id, json_payload())
+    return jsonify({"ok": True, "message": "推荐内容修改成功。", "recommendation": recommendation})
+
+
+@app.route("/api/admin/recommendations/<int:recommendation_id>", methods=["DELETE"])
+@require_auth("admin")
+def delete_recommendation(recommendation_id: int):
+    recommendation_store.delete(recommendation_id)
+    return jsonify({"ok": True, "message": "推荐内容删除成功。"})
+
+
+@app.route("/api/community/posts", methods=["GET"])
+@require_auth()
+def list_community_posts():
+    posts = community_store.list(
+        g.current_user["id"],
+        search=request.args.get("search", ""),
+        category=request.args.get("category", "all"),
+        sort=request.args.get("sort", "latest"),
+    )
+    return jsonify({"ok": True, "posts": posts, "count": len(posts)})
+
+
+@app.route("/api/community/posts", methods=["POST"])
+@require_auth()
+def create_community_post():
+    post = community_store.create(json_payload(), g.current_user)
+    return jsonify({"ok": True, "message": "社区帖子发布成功。", "post": post}), 201
+
+
+@app.route("/api/community/posts/<int:post_id>/reactions", methods=["POST"])
+@require_auth()
+def react_to_community_post(post_id: int):
+    post = community_store.react(post_id, g.current_user["id"], str(json_payload().get("action", "")))
+    return jsonify({"ok": True, "message": "社区互动已更新。", "post": post})
+
+
+@app.route("/api/community/posts/<int:post_id>/comments", methods=["POST"])
+@require_auth()
+def comment_on_community_post(post_id: int):
+    post = community_store.add_comment(post_id, g.current_user, json_payload().get("content", ""))
+    return jsonify({"ok": True, "message": "评论已发布。", "post": post}), 201
+
+
+@app.route("/api/community/comments/<int:comment_id>", methods=["DELETE"])
+@require_auth()
+def delete_community_comment(comment_id: int):
+    post = community_store.delete_comment(comment_id, g.current_user)
+    return jsonify({"ok": True, "message": "评论已删除。", "post": post})
+
+
+@app.route("/api/admin/community/posts", methods=["GET"])
+@require_auth("admin")
+def list_admin_community_posts():
+    posts = community_store.list(
+        g.current_user["id"],
+        search=request.args.get("search", ""),
+        category=request.args.get("category", "all"),
+        sort=request.args.get("sort", "latest"),
+    )
+    return jsonify({"ok": True, "posts": posts, "count": len(posts)})
+
+
+@app.route("/api/admin/community/stats", methods=["GET"])
+@require_auth("admin")
+def admin_community_stats():
+    return jsonify({"ok": True, "stats": community_store.stats()})
+
+
+@app.route("/api/admin/community/posts", methods=["POST"])
+@require_auth("admin")
+def create_admin_community_post():
+    post = community_store.create(json_payload(), g.current_user, admin=True)
+    return jsonify({"ok": True, "message": "社区帖子新增成功。", "post": post}), 201
+
+
+@app.route("/api/admin/community/posts/<int:post_id>", methods=["PUT"])
+@require_auth("admin")
+def update_admin_community_post(post_id: int):
+    post = community_store.update(post_id, json_payload(), g.current_user["id"])
+    return jsonify({"ok": True, "message": "社区帖子修改成功。", "post": post})
+
+
+@app.route("/api/admin/community/posts/<int:post_id>", methods=["DELETE"])
+@require_auth("admin")
+def delete_admin_community_post(post_id: int):
+    community_store.delete(post_id)
+    return jsonify({"ok": True, "message": "社区帖子删除成功。"})
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     if Generation is None:
@@ -182,6 +336,7 @@ def chat():
     for item in history[-10:] if isinstance(history, list) else []:
         if isinstance(item, dict) and item.get("content"):
             messages.append({"role": item.get("role", "user"), "content": item["content"]})
+    messages.append({"role": "user", "content": user_message.strip()})
 
     try:
         response = Generation.call(

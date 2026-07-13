@@ -137,6 +137,119 @@ export const updateAccount = (id, payload) =>
 export const deleteAccount = (id) =>
   resultFromRequest(() => apiRequest(`/admin/users/${id}`, { method: 'DELETE' }))
 
+export const fetchRecommendations = async ({ search = '', category = 'all', status = 'all' } = {}) => {
+  const parameters = new URLSearchParams()
+  if (search.trim()) parameters.set('search', search.trim())
+  if (category !== 'all') parameters.set('category', category)
+  if (status !== 'all') parameters.set('status', status)
+  const query = parameters.toString()
+  const result = await apiRequest(`/admin/recommendations${query ? `?${query}` : ''}`)
+  return result.recommendations
+}
+
+export const fetchRecommendationStats = async () => {
+  const result = await apiRequest('/admin/recommendations/stats')
+  return result.stats
+}
+
+export const createRecommendation = (payload) =>
+  resultFromRequest(() =>
+    apiRequest('/admin/recommendations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  )
+
+export const updateRecommendation = (id, payload) =>
+  resultFromRequest(() =>
+    apiRequest(`/admin/recommendations/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  )
+
+export const deleteRecommendation = (id) =>
+  resultFromRequest(() => apiRequest(`/admin/recommendations/${id}`, { method: 'DELETE' }))
+
+export const fetchPublicRecommendations = async ({ search = '', category = 'all' } = {}) => {
+  const parameters = new URLSearchParams()
+  if (search.trim()) parameters.set('search', search.trim())
+  if (category !== 'all') parameters.set('category', category)
+  const query = parameters.toString()
+  const result = await apiRequest(`/recommendations${query ? `?${query}` : ''}`, { token: '' })
+  return result.recommendations
+}
+
+const buildCommunityQuery = ({ search = '', category = 'all', sort = 'latest' } = {}) => {
+  const parameters = new URLSearchParams()
+  if (search.trim()) parameters.set('search', search.trim())
+  if (category !== 'all') parameters.set('category', category)
+  if (sort !== 'latest') parameters.set('sort', sort)
+  const query = parameters.toString()
+  return query ? `?${query}` : ''
+}
+
+export const fetchCommunityPosts = async (filters = {}) => {
+  const result = await apiRequest(`/community/posts${buildCommunityQuery(filters)}`)
+  return result.posts
+}
+
+export const createCommunityPost = (payload) =>
+  resultFromRequest(() =>
+    apiRequest('/community/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  )
+
+export const updateCommunityReaction = (id, action) =>
+  resultFromRequest(() =>
+    apiRequest(`/community/posts/${id}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
+  )
+
+export const createCommunityComment = (id, content) =>
+  resultFromRequest(() =>
+    apiRequest(`/community/posts/${id}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+  )
+
+export const deleteCommunityComment = (id) =>
+  resultFromRequest(() => apiRequest(`/community/comments/${id}`, { method: 'DELETE' }))
+
+export const fetchAdminCommunityPosts = async (filters = {}) => {
+  const result = await apiRequest(`/admin/community/posts${buildCommunityQuery(filters)}`)
+  return result.posts
+}
+
+export const fetchCommunityStats = async () => {
+  const result = await apiRequest('/admin/community/stats')
+  return result.stats
+}
+
+export const createAdminCommunityPost = (payload) =>
+  resultFromRequest(() =>
+    apiRequest('/admin/community/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  )
+
+export const updateAdminCommunityPost = (id, payload) =>
+  resultFromRequest(() =>
+    apiRequest(`/admin/community/posts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  )
+
+export const deleteAdminCommunityPost = (id) =>
+  resultFromRequest(() => apiRequest(`/admin/community/posts/${id}`, { method: 'DELETE' }))
+
 export const updateStoredSession = (user) => persistSession(user)
 
 export const validateSession = async () => {

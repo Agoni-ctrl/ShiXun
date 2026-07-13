@@ -1,9 +1,17 @@
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
-import { clearSession, getSession } from '../utils/auth'
+import {
+  clearSession,
+  createCommunityComment,
+  createCommunityPost,
+  deleteCommunityComment,
+  fetchCommunityPosts,
+  getSession,
+  updateCommunityReaction,
+} from '../utils/auth'
 import qingshiImage from '../../归档/青石古巷漫游.jpg'
 import yunxiImage from '../../归档/云溪茶谷.jpeg'
 import orchardImage from '../../归档/果香采摘园.jpg'
@@ -13,8 +21,6 @@ import yejiImage from '../../归档/野集共创场.png'
 
 const router = useRouter()
 
-
-const STORAGE_KEY = 'rural_tour_community_posts'
 const routerUser = getSession() || {}
 const scenicImages = [qingshiImage, yunxiImage, orchardImage, daotianImage, luwanImage, yejiImage]
 const categoryOptions = ['全部', '乡村趣事', '路线分享', '民宿体验', '活动见闻']
@@ -48,7 +54,8 @@ const avatarColorMap = {
 const formatRelativeTime = (timestamp) => {
   if (!timestamp) return ''
   const now = Date.now()
-  const diff = now - timestamp
+  const createdAt = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime()
+  const diff = now - createdAt
   const seconds = Math.floor(diff / 1000)
   if (seconds < 60) return '刚刚发布'
   const minutes = Math.floor(seconds / 60)
@@ -57,7 +64,7 @@ const formatRelativeTime = (timestamp) => {
   if (hours < 24) return `${hours}小时前`
   const days = Math.floor(hours / 24)
   if (days < 7) return `${days}天前`
-  return new Date(timestamp).toLocaleDateString()
+  return new Date(createdAt).toLocaleDateString()
 }
 const getStableCover = (post, index = 0) => {
   if (scenicImages.includes(post.cover)) return post.cover
@@ -291,32 +298,7 @@ const normalizePost = (post, index = 0) => ({
   commentDraft: post.commentDraft || '',
 })
 
-const loadPosts = () => {
-  const seedIds = new Set(seedPosts.map((p) => p.id))
-  const fresh = seedPosts.map(normalizePost)
-
-  if (!localStorage.getItem('rural_community_cleaned')) {
-    localStorage.removeItem(STORAGE_KEY)
-    localStorage.setItem('rural_community_cleaned', '1')
-    return fresh
-  }
-
-  const saved = localStorage.getItem(STORAGE_KEY)
-  if (!saved) return fresh
-
-  try {
-    const parsed = JSON.parse(saved)
-    if (!Array.isArray(parsed) || !parsed.length) {
-      return fresh
-    }
-    const userPosts = parsed.filter((p) => !seedIds.has(p.id)).map(normalizePost)
-    return [...userPosts, ...fresh]
-  } catch {
-    return fresh
-  }
-}
-
-const posts = ref(loadPosts())
+const posts = ref([])
 const activeCategory = ref('全部')
 const searchKeyword = ref('')
 const newPostTitle = ref('')
@@ -327,9 +309,10 @@ const MAX_IMAGES = 6
 const composerNotice = ref('')
 const sharePulseId = ref(null)
 const expandedCommentId = ref(null)
+const communityLoading = ref(false)
+const postSubmitting = ref(false)
 
-const userName = computed(() => routerUser.account || '游客用户')
-const featuredPost = computed(() => posts.value.find((post) => post.featured) || posts.value[0])
+const userName = computed(() => routerUser.displayName || routerUser.account || '游客用户')
 const filteredPosts = computed(() => {
   const keyword = searchKeyword.value.trim().toLowerCase()
   return posts.value.filter((post) => {
@@ -362,30 +345,52 @@ const communityStats = computed(() => ({
   shares: posts.value.reduce((sum, post) => sum + post.shares, 0),
 }))
 
-const persistPosts = () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(posts.value))
+const replacePost = (post) => {
+  const index = posts.value.findIndex((item) => String(item.id) === String(post.id))
+  if (index === -1) return
+  posts.value[index] = normalizePost({
+    ...post,
+    commentDraft: posts.value[index].commentDraft || '',
+  }, index)
+}
+
+const refreshCommunityPosts = async () => {
+  communityLoading.value = true
+  try {
+    posts.value = (await fetchCommunityPosts()).map(normalizePost)
+  } catch (error) {
+    composerNotice.value = error.message || '社区内容加载失败。'
+  } finally {
+    communityLoading.value = false
+  }
 }
 
 const selectCategory = (category) => {
   activeCategory.value = category
 }
 
-const toggleLike = (postId) => {
+const toggleLike = async (postId) => {
   const target = posts.value.find((post) => post.id === postId)
   if (!target) return
-  target.liked = !target.liked
-  target.likes = Math.max(0, target.likes + (target.liked ? 1 : -1))
-  composerNotice.value = target.liked ? '已点赞这条分享。' : '已取消点赞。'
-  persistPosts()
+  const result = await updateCommunityReaction(postId, 'like')
+  if (!result.ok) {
+    composerNotice.value = result.message
+    return
+  }
+  replacePost(result.post)
+  composerNotice.value = result.post.liked ? '已点赞这条分享。' : '已取消点赞。'
 }
 
-const toggleFavorite = (postId) => {
+const toggleFavorite = async (postId) => {
   const target = posts.value.find((post) => post.id === postId)
   if (!target) return
-  target.favorited = !target.favorited
-  target.favorites += target.favorited ? 1 : -1
-  composerNotice.value = target.favorited ? '已加入收藏。' : '已取消收藏。'
-  persistPosts()
+  const result = await updateCommunityReaction(postId, 'favorite')
+  if (!result.ok) {
+    composerNotice.value = result.message
+    return
+  }
+  replacePost(result.post)
+  composerNotice.value = result.post.favorited ? '已加入收藏。' : '已取消收藏。'
 }
 const toggleCommentPanel = (postId) => {
   expandedCommentId.value = expandedCommentId.value === postId ? null : postId
@@ -414,8 +419,12 @@ const sharePost = async (postId) => {
   }
 
   if (!target.shared) {
-    target.shared = true
-    target.shares += 1
+    const result = await updateCommunityReaction(postId, 'share')
+    if (!result.ok) {
+      composerNotice.value = result.message
+      return
+    }
+    replacePost(result.post)
   }
 
   sharePulseId.value = postId
@@ -425,10 +434,9 @@ const sharePost = async (postId) => {
       sharePulseId.value = null
     }
   }, 1400)
-  persistPosts()
 }
 
-const submitComment = (postId) => {
+const submitComment = async (postId) => {
   const target = posts.value.find((post) => post.id === postId)
   if (!target) return
 
@@ -439,30 +447,29 @@ const submitComment = (postId) => {
     return
   }
 
-  target.commentEntries.unshift({
-    id: `comment-${Date.now()}`,
-    author: userName.value,
-    content,
-    time: '刚刚',
-  })
-  target.commentDraft = ''
-  target.comments += 1
+  const result = await createCommunityComment(postId, content)
+  if (!result.ok) {
+    composerNotice.value = result.message
+    return
+  }
+  replacePost(result.post)
+  const updated = posts.value.find((post) => post.id === postId)
+  if (updated) updated.commentDraft = ''
   expandedCommentId.value = postId
   composerNotice.value = '评论已发布。'
-  persistPosts()
 }
 
-const removeComment = (postId, commentId) => {
+const removeComment = async (postId, commentId) => {
   const target = posts.value.find((post) => post.id === postId)
   if (!target) return
 
-  const nextComments = target.commentEntries.filter((comment) => comment.id !== commentId)
-  if (nextComments.length === target.commentEntries.length) return
-
-  target.commentEntries = nextComments
-  target.comments = Math.max(0, target.comments - 1)
+  const result = await deleteCommunityComment(commentId)
+  if (!result.ok) {
+    composerNotice.value = result.message
+    return
+  }
+  replacePost(result.post)
   composerNotice.value = '评论已删除。'
-  persistPosts()
 }
 
 const handleImageSelect = (event) => {
@@ -510,7 +517,7 @@ const removeImage = (index) => {
     : ''
 }
 
-const submitPost = () => {
+const submitPost = async () => {
   const title = newPostTitle.value.trim()
   const content = newPostContent.value.trim()
 
@@ -519,6 +526,7 @@ const submitPost = () => {
     return
   }
 
+  if (postSubmitting.value) return
   const category = newPostCategory.value
   const categoryTagMap = {
     '乡村趣事': ['乡村趣事', '古村漫游'],
@@ -526,30 +534,22 @@ const submitPost = () => {
     '民宿体验': ['民宿体验', '乡野住宿'],
     '活动见闻': ['活动见闻', '周末活动'],
   }
-  posts.value.unshift(
-    normalizePost({
-      id: Date.now(),
-      title,
-      author: userName.value,
-      avatar: userName.value.charAt(0),
-      role: '刚刚发布',
-      location: '乡野社区',
-      category,
-      excerpt: content,
-      images: [...newPostImages.value],
-      likes: 0,
-      favorites: 0,
-      shares: 0,
-      comments: 0,
-      liked: false,
-      favorited: false,
-      createdAt: Date.now(),
-      featured: false,
-      tags: categoryTagMap[category] || [category],
-      cover: newPostImages.value.length ? newPostImages.value[0] : categoryCoverMap[category],
-      tone: categoryToneMap[category],
-    }),
-  )
+  postSubmitting.value = true
+  const result = await createCommunityPost({
+    title,
+    location: '乡野社区',
+    category,
+    excerpt: content,
+    images: [...newPostImages.value],
+    tags: categoryTagMap[category] || [category],
+  })
+  postSubmitting.value = false
+  if (!result.ok) {
+    composerNotice.value = result.message
+    return
+  }
+
+  posts.value.unshift(normalizePost(result.post))
 
   newPostTitle.value = ''
   newPostContent.value = ''
@@ -557,8 +557,9 @@ const submitPost = () => {
   newPostImages.value = []
   composerNotice.value = '发布成功，已进入内容流顶部。'
   activeCategory.value = '全部'
-  persistPosts()
 }
+
+onMounted(refreshCommunityPosts)
 
 const logout = () => {
   clearSession()
@@ -636,6 +637,7 @@ const logout = () => {
           </div>
 
           <div class="community-news-list">
+            <p v-if="communityLoading" class="community-comment-empty">正在加载社区内容...</p>
             <article
               v-for="post in latestFeedPosts"
               :key="post.id"
@@ -713,7 +715,7 @@ const logout = () => {
                     </div>
                     <p>{{ comment.content }}</p>
                     <button
-                      v-if="comment.author === userName"
+                      v-if="comment.authorId === routerUser.id || routerUser.role === 'admin'"
                       type="button"
                       class="community-comment-delete"
                       @click="removeComment(post.id, comment.id)"
@@ -794,7 +796,9 @@ const logout = () => {
           <p :class="['community-notice', { 'community-notice--active': composerNotice }]">
             {{ composerNotice || `${userName}，分享一条真实体验。` }}
           </p>
-          <button type="button" class="primary-btn" @click="submitPost">发布分享</button>
+          <button type="button" class="primary-btn" :disabled="postSubmitting" @click="submitPost">
+            {{ postSubmitting ? '发布中...' : '发布分享' }}
+          </button>
         </section>
       </aside>
     </section>

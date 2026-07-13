@@ -141,21 +141,212 @@ class UserStore:
                 for statement in statements:
                     if statement:
                         cursor.execute(statement)
-                cursor.execute("SELECT COUNT(*) AS count FROM users")
-                if cursor.fetchone()["count"]:
-                    return
+                cursor.execute("SHOW COLUMNS FROM recommendations LIKE 'image_path'")
+                if not cursor.fetchone():
+                    cursor.execute(
+                        "ALTER TABLE recommendations "
+                        "ADD COLUMN image_path VARCHAR(500) NULL AFTER excerpt"
+                    )
 
+                cursor.execute("SHOW COLUMNS FROM recommendations LIKE 'image_data'")
+                if cursor.fetchone():
+                    project_root = self.schema_path.parent.parent
+                    upload_directory = project_root / "uploads" / "recommendations"
+                    upload_directory.mkdir(parents=True, exist_ok=True)
+                    cursor.execute(
+                        "SELECT id, image_data, image_mime, image_path "
+                        "FROM recommendations WHERE image_data IS NOT NULL"
+                    )
+                    extension_map = {
+                        "image/jpeg": ".jpg",
+                        "image/png": ".png",
+                        "image/webp": ".webp",
+                    }
+                    for recommendation in cursor.fetchall():
+                        if recommendation["image_path"]:
+                            continue
+                        extension = extension_map.get(recommendation["image_mime"], ".bin")
+                        image_path = upload_directory / f"legacy-{recommendation['id']}{extension}"
+                        image_path.write_bytes(bytes(recommendation["image_data"]))
+                        cursor.execute(
+                            "UPDATE recommendations SET image_path = %s WHERE id = %s",
+                            (image_path.relative_to(project_root).as_posix(), recommendation["id"]),
+                        )
+                    cursor.execute(
+                        "ALTER TABLE recommendations DROP COLUMN image_data, DROP COLUMN image_mime"
+                    )
+                cursor.execute("SELECT COUNT(*) AS count FROM users")
                 now = to_db_datetime()
-                cursor.executemany(
-                    """
-                    INSERT INTO users (account, display_name, role, password_hash, created_at, updated_at)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    """,
-                    (
-                        ("traveler01", "乡野旅人", "user", hash_password("123456"), now, now),
-                        ("admin01", "平台管理员", "admin", hash_password("123456"), now, now),
-                    ),
-                )
+                if not cursor.fetchone()["count"]:
+                    cursor.executemany(
+                        """
+                        INSERT INTO users (account, display_name, role, password_hash, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            ("traveler01", "乡野旅人", "user", hash_password("123456"), now, now),
+                            ("admin01", "平台管理员", "admin", hash_password("123456"), now, now),
+                        ),
+                    )
+
+                cursor.execute("SELECT COUNT(*) AS count FROM community_posts")
+                if not cursor.fetchone()["count"]:
+                    cursor.executemany(
+                        """
+                        INSERT INTO community_posts
+                            (author_id, author_name, author_role, title, category, location, excerpt,
+                             images_json, tags_json, likes_count, favorites_count, shares_count,
+                             comments_count, featured, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            (
+                                None,
+                                "山风慢慢",
+                                "周末体验官",
+                                "傍晚的青石古巷，比白天更值得慢慢逛",
+                                "乡村趣事",
+                                "青石古巷",
+                                "刚好碰到村口的小型即兴表演，游客不多，整条巷子都很松弛。",
+                                "[]",
+                                '["古村漫游", "傍晚氛围", "轻松治愈"]',
+                                86,
+                                34,
+                                12,
+                                18,
+                                True,
+                                now,
+                                now,
+                            ),
+                            (
+                                None,
+                                "田田周末记",
+                                "亲子出行用户",
+                                "带小朋友去采摘，半天这样排刚刚好",
+                                "路线分享",
+                                "果香采摘园",
+                                "上午采摘，午后溪边休息，路线不累，也方便拍照和补给。",
+                                "[]",
+                                '["亲子周末", "采摘", "半日路线"]',
+                                61,
+                                40,
+                                20,
+                                11,
+                                False,
+                                now,
+                                now,
+                            ),
+                            (
+                                None,
+                                "住进风景里",
+                                "民宿爱好者",
+                                "这家田野民宿适合安静住一晚，清晨视野很值",
+                                "民宿体验",
+                                "稻田栖居",
+                                "不是花哨路线，但窗外田景和清晨雾气真的会让人想多待一会。",
+                                "[]",
+                                '["精品民宿", "田园清晨", "慢旅行"]',
+                                49,
+                                29,
+                                9,
+                                7,
+                                False,
+                                now,
+                                now,
+                            ),
+                            (
+                                None,
+                                "阿满在路上",
+                                "摄影爱好者",
+                                "赶上晒秋活动，半小时就拍满了相册",
+                                "活动见闻",
+                                "云溪晒场",
+                                "现场有手作摊和小型演出，色彩层次很满，适合边逛边拍。",
+                                "[]",
+                                '["晒秋活动", "出片点", "周末集市"]',
+                                73,
+                                25,
+                                15,
+                                10,
+                                False,
+                                now,
+                                now,
+                            ),
+                        ),
+                    )
+
+                cursor.execute("SELECT COUNT(*) AS count FROM recommendations")
+                if not cursor.fetchone()["count"]:
+                    cursor.execute("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")
+                    admin = cursor.fetchone()
+                    created_by = admin["id"] if admin else None
+                    cursor.executemany(
+                        """
+                        INSERT INTO recommendations
+                            (title, category, location, excerpt, heat, status, created_by, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            (
+                                "傍晚的青石古巷，比白天更值得慢慢逛",
+                                "乡村趣事",
+                                "青石古巷",
+                                "傍晚游客较少，适合慢慢感受古巷氛围和村落生活。",
+                                132,
+                                "推荐中",
+                                created_by,
+                                now,
+                                now,
+                            ),
+                            (
+                                "带小朋友去采摘，半天这样排刚刚好",
+                                "路线分享",
+                                "果香采摘园",
+                                "上午采摘，午后溪边休息，路线轻松且方便拍照补给。",
+                                121,
+                                "推荐中",
+                                created_by,
+                                now,
+                                now,
+                            ),
+                            (
+                                "这家田野民宿适合安静住一晚，清晨视野很值",
+                                "民宿体验",
+                                "稻田栖居",
+                                "窗外田景和清晨雾气很有特色，适合周末慢旅行。",
+                                87,
+                                "待调整",
+                                created_by,
+                                now,
+                                now,
+                            ),
+                            (
+                                "赶上晒秋活动，半小时就拍满了相册",
+                                "活动见闻",
+                                "云溪晒场",
+                                "现场有手作摊和小型演出，适合边逛边拍。",
+                                113,
+                                "推荐中",
+                                created_by,
+                                now,
+                                now,
+                            ),
+                        ),
+                    )
+
+                category_images = {
+                    "乡村趣事": "归档/青石古巷漫游.jpg",
+                    "路线分享": "归档/果香采摘园.jpg",
+                    "民宿体验": "归档/稻田栖居民宿带.png",
+                    "活动见闻": "归档/云溪茶谷.jpeg",
+                }
+                cursor.execute("SELECT id, category FROM recommendations WHERE image_path IS NULL")
+                for recommendation in cursor.fetchall():
+                    image_path = category_images.get(recommendation["category"], "归档/青石古巷漫游.jpg")
+                    cursor.execute(
+                        "UPDATE recommendations SET image_path = %s WHERE id = %s",
+                        (image_path, recommendation["id"]),
+                    )
 
     def ping(self) -> bool:
         with self.connection() as connection:
