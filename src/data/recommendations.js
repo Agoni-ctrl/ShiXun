@@ -1,6 +1,9 @@
-import qingshiImage from '../assets/community/qingshi.jpg'
-import yunxiImage from '../assets/community/yunxi.jpeg'
-import orchardImage from '../assets/community/orchard.jpg'
+import qingshiImage from '../../归档/青石古巷漫游.jpg'
+import yunxiImage from '../../归档/云溪茶谷.jpeg'
+import daotianImage from '../../归档/稻田栖居民宿带.png'
+import orchardImage from '../../归档/果香采摘园.jpg'
+import luwanImage from '../../归档/芦弯河畔栈道.png'
+import yejiImage from '../../归档/野集共创场.png'
 
 export const knowledgeCards = [
   {
@@ -26,7 +29,7 @@ export const knowledgeCards = [
     level: '品质精选',
     title: '稻田栖居民宿带',
     illustration: 'loan',
-    image: yunxiImage,
+    image: daotianImage,
     caseText: '以田园民宿和乡野餐食为主，傍晚稻田落日很出片，适合住上一晚。',
     tip: '旺季建议提前预约，优先选带停车位和早餐服务的房型，体验会更完整。',
   },
@@ -44,7 +47,7 @@ export const knowledgeCards = [
     level: '轻松路线',
     title: '芦湾河畔栈道',
     illustration: 'friend',
-    image: qingshiImage,
+    image: luwanImage,
     caseText: '河岸栈道、木桥和草地让节奏很轻，适合周末半日游和朋友结伴散心。',
     tip: '如果计划野餐或露营，先看天气和场地公告，顺手准备好垃圾收纳袋。',
   },
@@ -53,7 +56,7 @@ export const knowledgeCards = [
     level: '活动推荐',
     title: '野集共创场',
     illustration: 'job',
-    image: orchardImage,
+    image: yejiImage,
     caseText: '周末常结合市集、音乐和手作体验，适合年轻游客和小团队打卡。',
     tip: '更适合周末或节假日前往，提前看活动排期，能赶上完整内容。',
   },

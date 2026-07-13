@@ -3,8 +3,8 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import { clearSession } from '../utils/auth'
-import heroBackground from '../assets/community/home-hero.png'
-import featuredCover from '../assets/community/featured-today.png'
+import heroBackground from '../../归档/首页.png'
+import featuredCover from '../../归档/今日精选.png'
 
 const router = useRouter()
 const searchKeyword = ref('')
