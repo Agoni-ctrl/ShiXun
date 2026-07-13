@@ -4,22 +4,25 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import { clearSession, getSession } from '../utils/auth'
-import qingshiImage from '../assets/community/qingshi.jpg'
-import yunxiImage from '../assets/community/yunxi.jpeg'
-import orchardImage from '../assets/community/orchard.jpg'
+import qingshiImage from '../../归档/青石古巷漫游.jpg'
+import yunxiImage from '../../归档/云溪茶谷.jpeg'
+import orchardImage from '../../归档/果香采摘园.jpg'
+import daotianImage from '../../归档/稻田栖居民宿带.png'
+import luwanImage from '../../归档/芦弯河畔栈道.png'
+import yejiImage from '../../归档/野集共创场.png'
 
 const router = useRouter()
 
 
 const STORAGE_KEY = 'rural_tour_community_posts'
 const routerUser = getSession() || {}
-const scenicImages = [qingshiImage, yunxiImage, orchardImage]
+const scenicImages = [qingshiImage, yunxiImage, orchardImage, daotianImage, luwanImage, yejiImage]
 const categoryOptions = ['全部', '乡村趣事', '路线分享', '民宿体验', '活动见闻']
 const categoryCoverMap = {
   '乡村趣事': qingshiImage,
   '路线分享': orchardImage,
-  '民宿体验': yunxiImage,
-  '活动见闻': qingshiImage,
+  '民宿体验': daotianImage,
+  '活动见闻': yunxiImage,
 }
 const categoryToneMap = {
   '乡村趣事': 'warm',
@@ -32,6 +35,29 @@ const toneLabelMap = {
   sky: '清透',
   gold: '丰收',
   berry: '晚霞',
+}
+const avatarColorMap = {
+  '山风慢慢': '#8B6F5E',
+  '田田周末记': '#5E8B3C',
+  '住进风景里': '#C4943A',
+  '阿满在路上': '#6B5E8B',
+  '河边走走': '#3C7A8B',
+  '集友小陈': '#8B3C5E',
+}
+
+const formatRelativeTime = (timestamp) => {
+  if (!timestamp) return ''
+  const now = Date.now()
+  const diff = now - timestamp
+  const seconds = Math.floor(diff / 1000)
+  if (seconds < 60) return '刚刚发布'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}分钟前`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}小时前`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}天前`
+  return new Date(timestamp).toLocaleDateString()
 }
 const getStableCover = (post, index = 0) => {
   if (scenicImages.includes(post.cover)) return post.cover
@@ -48,13 +74,14 @@ const handleImageError = (event, post, index = 0) => {
 const seedPosts = [
   {
     id: 101,
-    title: '傍晚的青石古巷，比白天更值得慢慢逛',
+    title: '青石古巷慢游，老屋石板路与桥下水巷太治愈了',
     author: '山风慢慢',
-    role: '周末体验官',
+    avatar: '山',
+    role: '人文体验官',
     location: '青石古巷',
     category: '乡村趣事',
-    excerpt: '刚好碰到村口的小型即兴表演，游客不多，整条巷子都很松弛。',
-    tags: ['古村漫游', '傍晚氛围', '轻松治愈'],
+    excerpt: '保留了老屋、石板路和小桥水巷，适合慢走、拍照和感受村落气氛。建议上午到达，光线更柔和，连着咖啡馆和手作点一起逛。',
+    tags: ['古村漫游', '人文推荐', '拍照打卡'],
     likes: 86,
     favorites: 34,
     shares: 12,
@@ -62,39 +89,43 @@ const seedPosts = [
     liked: false,
     favorited: false,
     time: '2小时前',
+    createdAt: Date.now() - 2 * 60 * 60 * 1000,
     featured: true,
     cover: qingshiImage,
     tone: 'warm',
   },
   {
     id: 102,
-    title: '带小朋友去采摘，半天这样排刚刚好',
-    author: '田田周末记',
-    role: '亲子出行用户',
-    location: '果香采摘园',
-    category: '路线分享',
-    excerpt: '上午采摘，午后溪边休息，路线不累，也方便拍照和补给。',
-    tags: ['亲子周末', '采摘', '半日路线'],
-    likes: 61,
-    favorites: 40,
-    shares: 20,
-    comments: 11,
+    title: '云溪茶谷采茶体验，茶山步道配观景平台太惬意',
+    author: '阿满在路上',
+    avatar: '阿',
+    role: '山野探索者',
+    location: '云溪茶谷',
+    category: '活动见闻',
+    excerpt: '茶山步道、观景平台和采茶体验是这里的亮点，适合情侣和亲子同行。雨后路面会偏湿，建议穿防滑鞋，出发前先看当天是否开放体验项目。',
+    tags: ['山野休闲', '周末热门', '采茶体验'],
+    likes: 73,
+    favorites: 25,
+    shares: 15,
+    comments: 10,
     liked: false,
     favorited: false,
-    time: '今天 09:20',
+    time: '今天 10:30',
+    createdAt: new Date().setHours(10, 30, 0, 0),
     featured: false,
-    cover: orchardImage,
-    tone: 'sky',
+    cover: yunxiImage,
+    tone: 'berry',
   },
   {
     id: 103,
-    title: '这家田野民宿适合安静住一晚，清晨视野很值',
+    title: '稻田栖居民宿带，傍晚稻田落日太出片了',
     author: '住进风景里',
-    role: '民宿爱好者',
+    avatar: '住',
+    role: '民宿体验师',
     location: '稻田栖居',
     category: '民宿体验',
-    excerpt: '不是花哨路线，但窗外田景和清晨雾气真的会让人想多待一会。',
-    tags: ['精品民宿', '田园清晨', '慢旅行'],
+    excerpt: '以田园民宿和乡野餐食为主，傍晚稻田落日很出片，适合住上一晚。旺季建议提前预约，优先选带停车位和早餐服务的房型，体验会更完整。',
+    tags: ['民宿度假', '品质精选', '田园清晨'],
     likes: 49,
     favorites: 29,
     shares: 9,
@@ -102,29 +133,115 @@ const seedPosts = [
     liked: false,
     favorited: false,
     time: '昨天',
+    createdAt: Date.now() - 24 * 60 * 60 * 1000,
     featured: false,
-    cover: yunxiImage,
+    cover: daotianImage,
     tone: 'gold',
   },
   {
     id: 104,
-    title: '赶上晒秋活动，半小时就拍满了相册',
-    author: '阿满在路上',
-    role: '摄影爱好者',
-    location: '云溪晒场',
-    category: '活动见闻',
-    excerpt: '现场有手作摊和小型演出，色彩层次很满，适合边逛边拍。',
-    tags: ['晒秋活动', '出片点', '周末集市'],
-    likes: 73,
-    favorites: 25,
-    shares: 15,
-    comments: 10,
+    title: '果香采摘园半日游，草莓葡萄柑橘按季节轮着来',
+    author: '田田周末记',
+    avatar: '田',
+    role: '亲子出行达人',
+    location: '果香采摘园',
+    category: '路线分享',
+    excerpt: '按季节开放草莓、葡萄和柑橘采摘，路线平缓，适合带孩子体验农事。先确认当季开放果品和预约规则，晴天记得带遮阳帽和驱蚊用品。',
+    tags: ['亲子采摘', '家庭友好', '半日路线'],
+    likes: 61,
+    favorites: 40,
+    shares: 20,
+    comments: 11,
     liked: false,
     favorited: false,
-    time: '昨天 16:30',
+    time: '昨天 09:20',
+    createdAt: new Date().setHours(9, 20, 0, 0) - 24 * 60 * 60 * 1000,
     featured: false,
-    cover: qingshiImage,
+    cover: orchardImage,
+    tone: 'sky',
+  },
+  {
+    id: 105,
+    title: '芦湾河畔栈道半日游，河岸木桥草地节奏很轻',
+    author: '河边走走',
+    avatar: '河',
+    role: '轻户外玩家',
+    location: '芦湾河畔',
+    category: '路线分享',
+    excerpt: '河岸栈道、木桥和草地让节奏很轻，适合周末半日游和朋友结伴散心。如果计划野餐或露营，先看天气和场地公告，顺手准备好垃圾收纳袋。',
+    tags: ['水岸慢游', '轻松路线', '半日游'],
+    likes: 38,
+    favorites: 18,
+    shares: 8,
+    comments: 5,
+    liked: false,
+    favorited: false,
+    time: '3天前',
+    createdAt: Date.now() - 3 * 24 * 60 * 60 * 1000,
+    featured: false,
+    cover: luwanImage,
+    tone: 'sky',
+  },
+  {
+    id: 106,
+    title: '野集共创场周末市集，音乐手作打卡一站搞定',
+    author: '集友小陈',
+    avatar: '集',
+    role: '市集爱好者',
+    location: '野集共创场',
+    category: '活动见闻',
+    excerpt: '周末常结合市集、音乐和手作体验，适合年轻游客和小团队打卡。更适合周末或节假日前往，提前看活动排期，能赶上完整内容。',
+    tags: ['乡创集市', '活动推荐', '周末打卡'],
+    likes: 55,
+    favorites: 22,
+    shares: 11,
+    comments: 9,
+    liked: false,
+    favorited: false,
+    time: '5天前',
+    createdAt: Date.now() - 5 * 24 * 60 * 60 * 1000,
+    featured: false,
+    cover: yejiImage,
     tone: 'berry',
+  },
+]
+
+const featuredAlertCards = [
+  {
+    id: 101,
+    title: '青石古巷慢游',
+    category: '乡村趣事',
+    excerpt: '保留了老屋、石板路和小桥水巷，适合慢走、拍照和感受村落气氛。',
+    tags: ['古村漫游', '人文推荐'],
+    cover: qingshiImage,
+    tone: 'warm',
+  },
+  {
+    id: 102,
+    title: '云溪茶谷',
+    category: '活动见闻',
+    excerpt: '茶山步道、观景平台和采茶体验是这里的亮点，适合情侣和亲子同行。',
+    tags: ['山野休闲', '周末热门'],
+    cover: yunxiImage,
+    tone: 'berry',
+  },
+  {
+    id: 103,
+    title: '稻田栖居民宿带',
+    category: '民宿体验',
+    excerpt: '以田园民宿和乡野餐食为主，傍晚稻田落日很出片，适合住上一晚。',
+    tags: ['民宿度假', '品质精选'],
+    cover: daotianImage,
+    tone: 'gold',
+  },
+  {
+    id: 104,
+    title: '果香采摘园',
+    category: '路线分享',
+    excerpt: '按季节开放草莓、葡萄和柑橘采摘，路线平缓，适合带孩子体验农事。',
+    tags: ['亲子采摘', '家庭友好'],
+    cover: orchardImage,
+    tone: 'sky',
   },
 ]
 
@@ -137,8 +254,8 @@ const quickBoards = [
 const recommendBoards = [
   {
     id: 'rec-1',
-    title: '雨后古村拍照位',
-    note: '推荐从西口进',
+    title: '青石古巷拍照位',
+    note: '推荐上午到访',
     image: qingshiImage,
     tone: 'warm',
   },
@@ -151,9 +268,9 @@ const recommendBoards = [
   },
   {
     id: 'rec-3',
-    title: '适合安静住一晚',
+    title: '稻田民宿住一晚',
     note: '清晨景色很稳',
-    image: yunxiImage,
+    image: daotianImage,
     tone: 'gold',
   },
 ]
@@ -175,17 +292,27 @@ const normalizePost = (post, index = 0) => ({
 })
 
 const loadPosts = () => {
+  const seedIds = new Set(seedPosts.map((p) => p.id))
+  const fresh = seedPosts.map(normalizePost)
+
+  if (!localStorage.getItem('rural_community_cleaned')) {
+    localStorage.removeItem(STORAGE_KEY)
+    localStorage.setItem('rural_community_cleaned', '1')
+    return fresh
+  }
+
   const saved = localStorage.getItem(STORAGE_KEY)
-  if (!saved) return seedPosts.map(normalizePost)
+  if (!saved) return fresh
 
   try {
     const parsed = JSON.parse(saved)
     if (!Array.isArray(parsed) || !parsed.length) {
-      return seedPosts.map(normalizePost)
+      return fresh
     }
-    return parsed.map(normalizePost)
+    const userPosts = parsed.filter((p) => !seedIds.has(p.id)).map(normalizePost)
+    return [...userPosts, ...fresh]
   } catch {
-    return seedPosts.map(normalizePost)
+    return fresh
   }
 }
 
@@ -212,6 +339,7 @@ const filteredPosts = computed(() => {
     return matchCategory && matchKeyword
   })
 })
+const latestFeedPosts = computed(() => filteredPosts.value.slice(0, 4))
 const hotTopics = computed(() => {
   const topicMap = new Map()
   posts.value.forEach((post) => {
@@ -223,7 +351,10 @@ const hotTopics = computed(() => {
     .map(([label, count]) => ({ label, count }))
 })
 const recommendedPosts = computed(() => [...posts.value].sort((a, b) => b.favorites - a.favorites).slice(0, 3))
-const recentBrowsed = computed(() => posts.value.slice(0, 3))
+const recentBrowsed = computed(() => {
+  const ids = posts.value.map((p) => p.id)
+  return posts.value.slice(0, 3)
+})
 const hotRank = computed(() => [...posts.value].sort((a, b) => (b.likes + b.favorites + b.shares) - (a.likes + a.favorites + a.shares)).slice(0, 5))
 const communityStats = computed(() => ({
   posts: posts.value.length,
@@ -389,11 +520,18 @@ const submitPost = () => {
   }
 
   const category = newPostCategory.value
+  const categoryTagMap = {
+    '乡村趣事': ['乡村趣事', '古村漫游'],
+    '路线分享': ['路线分享', '周末路线'],
+    '民宿体验': ['民宿体验', '乡野住宿'],
+    '活动见闻': ['活动见闻', '周末活动'],
+  }
   posts.value.unshift(
     normalizePost({
       id: Date.now(),
       title,
       author: userName.value,
+      avatar: userName.value.charAt(0),
       role: '刚刚发布',
       location: '乡野社区',
       category,
@@ -405,9 +543,9 @@ const submitPost = () => {
       comments: 0,
       liked: false,
       favorited: false,
-      time: '刚刚',
+      createdAt: Date.now(),
       featured: false,
-      tags: [category, '用户分享'],
+      tags: categoryTagMap[category] || [category],
       cover: newPostImages.value.length ? newPostImages.value[0] : categoryCoverMap[category],
       tone: categoryToneMap[category],
     }),
@@ -457,24 +595,24 @@ const logout = () => {
         <section class="community-alert-section">
           <div class="community-section-title">
             <h2>精选看点</h2>
-            <span>{{ filteredPosts.length }} 条内容</span>
+            <span>{{ featuredAlertCards.length }} 条精选</span>
           </div>
 
           <div class="community-alert-grid">
             <article
-              v-for="post in filteredPosts.slice(0, 3)"
-              :key="post.id"
+              v-for="card in featuredAlertCards"
+              :key="card.id"
               class="community-alert-card"
-              :class="`community-alert-card--${post.tone}`"
+              :class="`community-alert-card--${card.tone}`"
             >
               <div class="community-alert-card__image">
-                <img :src="post.cover" :alt="post.title" loading="lazy" @error="handleImageError($event, post)" />
-                <span>{{ post.category }}</span>
+                <img :src="card.cover" :alt="card.title" loading="lazy" />
+                <span>{{ card.category }}</span>
               </div>
               <div class="community-alert-card__body">
-                <h3>{{ post.title }}</h3>
-                <p>{{ post.excerpt }}</p>
-                <span class="community-alert-card__tag">{{ post.tags[0] }}</span>
+                <h3>{{ card.title }}</h3>
+                <p>{{ card.excerpt }}</p>
+                <span class="community-alert-card__tag">{{ card.tags[0] }}</span>
               </div>
             </article>
           </div>
@@ -499,7 +637,7 @@ const logout = () => {
 
           <div class="community-news-list">
             <article
-              v-for="post in filteredPosts"
+              v-for="post in latestFeedPosts"
               :key="post.id"
               class="community-news-item"
               :class="`community-news-item--${post.tone}`"
@@ -511,10 +649,14 @@ const logout = () => {
 
               <div class="community-news-item__content">
                 <div class="community-news-item__meta">
+                  <span
+                    class="community-avatar"
+                    :style="{ backgroundColor: avatarColorMap[post.author] || '#8B6F5E' }"
+                  >{{ post.avatar || post.author.charAt(0) }}</span>
                   <strong>{{ post.author }}</strong>
                   <span>{{ post.role }}</span>
                   <i></i>
-                  <span>{{ post.time }}</span>
+                  <span>{{ formatRelativeTime(post.createdAt) }}</span>
                 </div>
                 <h3>{{ post.title }}</h3>
                 <p>{{ post.excerpt }}</p>
@@ -595,7 +737,7 @@ const logout = () => {
           <div class="community-side-list">
             <button v-for="post in recentBrowsed" :key="post.id" type="button" class="community-side-row" @click="selectCategory(post.category)">
               <span>{{ post.title }}</span>
-              <small>{{ post.time }}</small>
+              <small>{{ formatRelativeTime(post.createdAt) }}</small>
             </button>
           </div>
           <button type="button" class="community-clear-btn" @click="searchKeyword = ''">清除记录</button>
@@ -787,7 +929,7 @@ const logout = () => {
 
 .community-alert-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -946,6 +1088,19 @@ const logout = () => {
   height: 4px;
   border-radius: 50%;
   background: var(--line);
+}
+
+.community-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .community-news-item h3 {
@@ -1399,6 +1554,10 @@ const logout = () => {
 
   .community-news-sidebar {
     position: static;
+  }
+
+  .community-alert-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
