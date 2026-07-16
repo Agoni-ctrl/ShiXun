@@ -2424,11 +2424,13 @@ onBeforeUnmount(() => {
 }
 
 .admin-dashboard-donut {
+  position: relative;
   display: grid;
   place-items: center;
   width: 180px;
   aspect-ratio: 1;
   border-radius: 50%;
+  overflow: hidden;
 }
 
 .admin-dashboard-donut > div {
@@ -2856,6 +2858,322 @@ onBeforeUnmount(() => {
   stroke: #fff;
   stroke-width: 3px;
   stroke-linejoin: round;
+}
+
+/* ========== 可视化动态效果 ========== */
+
+/* 环形饼图旋转加载 + 呼吸动画 */
+.admin-dashboard-donut {
+  animation: donut-spin-in 0.8s ease-out forwards;
+}
+
+@keyframes donut-spin-in {
+  from {
+    transform: scale(0.6) rotate(-180deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+.admin-dashboard-donut::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(86, 168, 111, 0.15), transparent 60%, rgba(86, 168, 111, 0.15));
+  opacity: 0;
+  animation: donut-pulse 3s ease-in-out infinite 0.8s;
+  pointer-events: none;
+}
+
+@keyframes donut-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.05); }
+}
+
+/* 趋势折线图线条绘制动画 */
+.admin-dashboard-chart-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: line-draw 1.2s ease-out forwards;
+}
+
+@keyframes line-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 增长趋势线动画 */
+.admin-dashboard-growth-line {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: growth-line-draw 1s ease-out forwards;
+}
+
+@keyframes growth-line-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* 填充区域渐入动画 */
+.admin-dashboard-growth-area {
+  opacity: 0;
+  animation: area-fill 0.8s ease-out forwards 0.4s;
+}
+
+@keyframes area-fill {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 数据点脉动效果 */
+.admin-dashboard-growth-dot {
+  transform-origin: center;
+  animation: dot-pulse 2s ease-in-out infinite;
+}
+
+.admin-dashboard-chart-line + circle {
+  transform-origin: center;
+  animation: data-dot-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+}
+
+@keyframes data-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.8; }
+}
+
+/* 分类条形图增长动画 */
+.admin-dashboard-category-bars i {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: 3px;
+  transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform-origin: left center;
+}
+
+/* 状态进度条动画 */
+.admin-dashboard-content-health__track i {
+  animation: progress-grow 0.7s ease-out forwards;
+  transform-origin: left center;
+}
+
+@keyframes progress-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* 数据点数值标签淡入 */
+.admin-dashboard-growth-value {
+  opacity: 0;
+  animation: value-fade-in 0.6s ease-out forwards 0.6s;
+}
+
+@keyframes value-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 统计卡片悬停上浮 + badge脉动 */
+.admin-stat-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 136px;
+  padding: 1.2rem 1.25rem;
+  transition:
+    transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.3s ease,
+    background 0.3s ease;
+}
+
+.admin-stat-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 22px 48px rgba(77, 92, 58, 0.14);
+  background: rgba(255, 253, 249, 0.96);
+}
+
+.admin-stat-card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  font-size: 0.95rem;
+  font-weight: 900;
+  transition: transform 0.3s ease;
+}
+
+.admin-stat-card:hover .admin-stat-card__badge {
+  transform: scale(1.05) rotate(5deg);
+}
+
+/* 数字跳动加载动画 */
+.admin-stat-card strong {
+  display: block;
+  font-size: clamp(2rem, 3vw, 2.4rem);
+  line-height: 1;
+  animation: number-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes number-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 面板卡片入场动画 */
+.admin-dashboard-chart-panel {
+  min-width: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 28px rgba(54, 83, 67, 0.07);
+  opacity: 0;
+  transform: translateY(12px);
+  animation: panel-fade-in 0.6s ease-out forwards;
+}
+
+.admin-dashboard-chart-panel:nth-child(1) { animation-delay: 0.1s; }
+.admin-dashboard-chart-panel:nth-child(2) { animation-delay: 0.2s; }
+.admin-dashboard-chart-panel:nth-child(3) { animation-delay: 0.3s; }
+.admin-dashboard-chart-panel:nth-child(4) { animation-delay: 0.4s; }
+
+@keyframes panel-fade-in {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.admin-dashboard-chart-panel:hover {
+  box-shadow: 0 16px 42px rgba(54, 83, 67, 0.12);
+  transform: translateY(-2px);
+  transition: box-shadow 0.3s ease, transform 0.3s ease, opacity 0.6s ease;
+}
+
+/* 环形图例项悬停 */
+.admin-dashboard-donut-legend > div {
+  display: grid;
+  grid-template-columns: 9px minmax(76px, 1fr) auto 38px;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 50px;
+  border-bottom: 1px solid rgba(220, 210, 191, 0.48);
+  transition: background 0.2s ease, padding 0.2s ease;
+}
+
+.admin-dashboard-donut-legend > div:hover {
+  background: rgba(86, 168, 111, 0.04);
+  padding-left: 8px;
+}
+
+.admin-dashboard-donut-legend > div i {
+  transition: transform 0.2s ease;
+}
+
+.admin-dashboard-donut-legend > div:hover i {
+  transform: scale(1.4);
+}
+
+/*  engagement strip 悬停效果 */
+.admin-dashboard-engagement-strip > div {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 42px;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid rgba(220, 210, 191, 0.55);
+  border-radius: 6px;
+  background: #fafbf8;
+  transition: all 0.25s ease;
+}
+
+.admin-dashboard-engagement-strip > div:hover {
+  border-color: rgba(86, 168, 111, 0.45);
+  background: rgba(86, 168, 111, 0.05);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(86, 168, 111, 0.12);
+}
+
+/* 分类分布行悬停 */
+.admin-dashboard-category-row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 62px;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgba(220, 210, 191, 0.52);
+  border-radius: 6px;
+  background: #fafbf8;
+  transition: all 0.25s ease;
+}
+
+.admin-dashboard-category-row:hover {
+  border-color: rgba(86, 168, 111, 0.55);
+  background: rgba(86, 168, 111, 0.03);
+  transform: translateX(4px);
+  box-shadow: 0 3px 10px rgba(54, 83, 67, 0.08);
+}
+
+/* 高亮数据框悬浮 */
+.admin-dashboard-highlight-row > div {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  border-right: 1px solid rgba(220, 210, 191, 0.52);
+  transition: background 0.25s ease, transform 0.25s ease;
+}
+
+.admin-dashboard-highlight-row > div:hover {
+  background: rgba(86, 168, 111, 0.06);
+  transform: translateY(-2px);
+}
+
+/* X轴刻度淡入 */
+.admin-dashboard-trend-chart text,
+.admin-dashboard-growth-chart text {
+  fill: #7c887c;
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0;
+  animation: tick-fade-in 0.5s ease-out forwards 0.5s;
+}
+
+@keyframes tick-fade-in {
+  to { opacity: 1; }
+}
+
+/* 网格线淡入 */
+.admin-dashboard-chart-grid {
+  stroke: rgba(121, 137, 122, 0.18);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  animation: grid-fade-in 0.4s ease-out forwards 0.2s;
+}
+
+@keyframes grid-fade-in {
+  to { opacity: 1; }
 }
 
 .admin-panel-grid {

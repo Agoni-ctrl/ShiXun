@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref } from 'vue'
 
 const props = defineProps({
@@ -12,7 +12,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['toggle-favorite'])
+const emit = defineEmits(['toggle-favorite', 'show-detail'])
 
 const imgLoaded = ref(false)
 
@@ -116,6 +116,13 @@ const cardTone = toneMap[props.card.illustration] || 'leaf'
       <span class="knowledge-exhibit-card__sep"></span>
       <strong>{{ card.caseText }}</strong>
       <small>{{ card.tip }}</small>
+      <button
+        type="button"
+        class="knowledge-exhibit-card__action"
+        @click="emit('show-detail', card)"
+      >
+        查看详细介绍
+      </button>
     </div>
   </article>
 </template>
@@ -391,5 +398,55 @@ const cardTone = toneMap[props.card.illustration] || 'leaf'
   color: var(--text-soft);
   font-size: 0.92rem;
   line-height: 1.7;
+}
+
+.knowledge-exhibit-card__action {
+  justify-self: start;
+  min-height: 40px;
+  margin-top: 0.15rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid rgba(95, 127, 75, 0.24);
+  border-radius: 999px;
+  background: rgba(229, 237, 216, 0.5);
+  color: var(--primary-deep);
+  font-size: 0.9rem;
+  font-weight: 800;
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.knowledge-exhibit-card__action:hover {
+  transform: translateY(-1px);
+  background: rgba(229, 237, 216, 0.8);
+  border-color: rgba(95, 127, 75, 0.38);
+}
+
+.knowledge-exhibit-card--warm .knowledge-exhibit-card__action {
+  border-color: rgba(217, 137, 91, 0.28);
+  background: rgba(255, 239, 230, 0.7);
+  color: #9a5139;
+}
+
+.knowledge-exhibit-card--sky .knowledge-exhibit-card__action {
+  border-color: rgba(91, 142, 201, 0.28);
+  background: rgba(236, 244, 255, 0.76);
+  color: #3d72b0;
+}
+
+.knowledge-exhibit-card--gold .knowledge-exhibit-card__action {
+  border-color: rgba(232, 166, 80, 0.3);
+  background: rgba(255, 247, 230, 0.78);
+  color: #c88530;
+}
+
+.knowledge-exhibit-card--berry .knowledge-exhibit-card__action {
+  border-color: rgba(192, 112, 140, 0.28);
+  background: rgba(252, 238, 244, 0.78);
+  color: #a84d6a;
+}
+
+.knowledge-exhibit-card--amber .knowledge-exhibit-card__action {
+  border-color: rgba(224, 152, 72, 0.3);
+  background: rgba(255, 243, 229, 0.78);
+  color: #c87830;
 }
 </style>
